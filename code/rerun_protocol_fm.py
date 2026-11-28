@@ -1,0 +1,231 @@
+# -*- coding: utf-8 -*-
+"""
+在"任意特征源"的缓存特征上跑参数对齐审计（同一三路协议，与 rerun_protocol.py 一致）。
+
+与 rerun_protocol.py 的差别：
+  * 特征来自 lc25000_feats_<src>.npz（extract_hf_feats.py 产出，键为 X/labels/paths），
+    按 train_clean.txt / val_clean.txt 的路径成员关系切分；
+  * 支持 --scale 与 --grid-range，用于支撑集因子实验（两者都作用在 KAN 的支撑集上，
+    而 MLP 作为对照必须经历同一 --scale，否则不是同一输入）。
+
+用法：
+  python rerun_protocol_fm.py --feats lc25000_feats_phikon.npz --out featsrc_phikon.json --seeds 20
+  python rerun_protocol_fm.py --feats lc25000_feats_phikon.npz --out support_scale1.5.json \
+         --scale 1.5 --heads narrow,wide,cheb,bspline --seeds 20
+"""
+import os, sys, json, argparse, time
+import numpy as np
+import torch
+import torch.nn as nn
+
+KAN = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, KAN)
+BASE = os.path.dirname(KAN)
+
+from clean_lc25000_heads import build_kan_head, build_mlp_head, build_mlp_matched, set_seed, n_params, DEVICE
+from bspline_kan_experiment import BsplineKANLayer, BsplineKANBlock
+import rerun_protocol as rp
+
+
+# ---------------------------------------------------------------------------
+# 与 baselines.KANLayer 数学等价、但用 einsum 的快速实现。
+# 原实现把系数 expand 成 [B, out, in, d+1]，在 2048 维输入上会膨胀到 8 亿元素，
+# 单种子需要 200 s；这里 basis[B,in,d+1] × coeff[out,in,d+1] 一次收缩即可。
+# ---------------------------------------------------------------------------
+class ChebFast(nn.Module):
+    def __init__(self, in_features, out_features, degree=5, dropout=0.1):
+        super().__init__()
+        self.degree = degree
+        self.coefficients = nn.Parameter(torch.randn(out_features, in_features, degree + 1) * 0.1)
+        self.bias = nn.Parameter(torch.zeros(out_features))
+        self.dropout = nn.Dropout(dropout)
+        nn.init.kaiming_normal_(self.coefficients, mode="fan_out", nonlinearity="linear")
+
+    def forward(self, x):
+        xs = 2.0 * torch.sigmoid(x) - 1.0
+        t = [torch.ones_like(xs), xs]
+        for _ in range(1, self.degree):
+            t.append(2.0 * xs * t[-1] - t[-2])
+        basis = torch.stack(t, dim=-1)                  # [B, in, d+1]
+        out = torch.einsum("bid,oid->bo", basis, self.coefficients) + self.bias
+        return self.dropout(out)
+
+
+def _cblk(i, o, deg, drop, use_bn=True):
+    class _B(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.kan_layer = ChebFast(i, o, deg, drop)
+            self.norm = nn.BatchNorm1d(o) if use_bn else nn.Identity()
+            self.activation = nn.SiLU()
+
+        def forward(self, x):
+            return self.activation(self.norm(self.kan_layer(x)))
+    return _B()
+
+
+def build_cheb_head(d_in, n_cls, deg=5, drop=0.2):
+    return nn.Sequential(_cblk(d_in, 128, deg, drop), _cblk(128, 64, deg, drop),
+                         _cblk(64, 32, deg, drop), ChebFast(32, n_cls, deg, 0.0))
+
+DEFAULT_SEEDS = rp.DEFAULT_SEEDS
+
+
+def _blk(i, o, g, s, gr, drop):
+    """BsplineKANBlock，但允许指定 grid_range（原实现固定 [-1,1]）。"""
+    b = BsplineKANBlock(i, o, g, s, drop)
+    b.kan = BsplineKANLayer(i, o, g, s, gr)
+    return b
+
+
+def build_bspline_head(d_in, n_cls, grid_size=5, order=3, grid_range=(-1.0, 1.0)):
+    gr = list(grid_range)
+    return nn.Sequential(
+        _blk(d_in, 128, grid_size, order, gr, 0.2),
+        _blk(128, 64, grid_size, order, gr, 0.2),
+        _blk(64, 32, grid_size, order, gr, 0.2),
+        BsplineKANLayer(32, n_cls, grid_size, order, gr),
+    )
+
+
+def norm_rel(p, root):
+    p = p.replace("\\", "/")
+    root = root.replace("\\", "/").rstrip("/") + "/"
+    return p[len(root):] if p.startswith(root) else p
+
+
+def load_feats(npz, train_file, val_file):
+    """兼容两种缓存格式：
+      新格式（extract_hf_feats.py）: X / labels / paths
+      旧格式（clean_lc25000_heads.py）: Xtr / Ytr / Xva / Yva（顺序 = 两个列表文件的顺序）
+    """
+    d = np.load(npz, allow_pickle=True)
+    tr = set(r[0] for r in rp.read_list(train_file))
+    va = set(r[0] for r in rp.read_list(val_file))
+    if "X" in d.files:
+        X, Y = d["X"].astype(np.float32), d["labels"].astype(np.int64)
+        P = np.array([norm_rel(str(p), BASE) for p in d["paths"]])
+        tr_idx = np.array([i for i, p in enumerate(P) if p in tr])
+        rep_idx = np.array([i for i, p in enumerate(P) if p in va])
+    else:
+        X = np.vstack([d["Xtr"], d["Xva"]]).astype(np.float32)
+        Y = np.concatenate([d["Ytr"], d["Yva"]])
+        n_tr = len(d["Xtr"])
+        tr_idx = np.arange(n_tr)
+        rep_idx = np.arange(n_tr, len(X))
+    if len(tr_idx) == 0 or len(rep_idx) == 0:
+        sys.exit(f"split failed: {len(tr_idx)} train / {len(rep_idx)} report; check list paths")
+    return X, Y, tr_idx, rep_idx
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--feats", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--train-file", default="train_clean.txt")
+    ap.add_argument("--val-file", default="val_clean.txt")
+    ap.add_argument("--heads", default="probe,narrow,cheb,wide,bspline")
+    ap.add_argument("--seeds", type=int, default=20)
+    ap.add_argument("--seed-start", type=int, default=0)
+    ap.add_argument("--epochs", type=int, default=15)
+    ap.add_argument("--batch", type=int, default=512)
+    ap.add_argument("--scale", type=float, default=1.0, help="全局可逆仿射缩放，KAN 与 MLP 同时施加")
+    ap.add_argument("--grid-range", nargs=2, type=float, default=[-1.0, 1.0])
+    ap.add_argument("--grid-size", type=int, default=5)
+    ap.add_argument("--order", type=int, default=3)
+    ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--no-gpu-check", action="store_true")
+    args = ap.parse_args()
+
+    X, Y, tr_all, rep_idx = load_feats(os.path.join(KAN, args.feats) if not os.path.isabs(args.feats) else args.feats,
+                                       args.train_file, args.val_file)
+    X = X * np.float32(args.scale)
+    n_cls = int(Y.max()) + 1
+    rng = np.random.RandomState(0)
+    sel_idx = tr_all[rp.stratified_indices(Y[tr_all], 0.10, rng)]
+    tr_idx = np.array([i for i in tr_all if i not in set(sel_idx.tolist())])
+
+    print(f"{args.feats}: dim {X.shape[1]} | train {len(tr_idx)} select {len(sel_idx)} report {len(rep_idx)} | "
+          f"scale {args.scale} grid {args.grid_range} | n_cls {n_cls}", flush=True)
+
+    Xtr, Ytr = X[tr_idx], Y[tr_idx]
+    Xsel, Ysel = X[sel_idx], Y[sel_idx]
+    Xrep, Yrep = X[rep_idx], Y[rep_idx]
+
+    gr = tuple(args.grid_range)
+    ref_cheb = build_cheb_head(X.shape[1], n_cls)
+    ref_bs = build_bspline_head(X.shape[1], n_cls, args.grid_size, args.order, gr)
+    builders = {
+        "probe": lambda: nn.Sequential(nn.Linear(X.shape[1], n_cls)),
+        "narrow": lambda: build_mlp_head(X.shape[1], n_cls),
+        "cheb": lambda: build_cheb_head(X.shape[1], n_cls),
+        "wide": lambda: build_mlp_matched(X.shape[1], n_cls, n_params(ref_cheb))[0],
+        "bspline": lambda: build_bspline_head(X.shape[1], n_cls, args.grid_size, args.order, gr),
+        "wide_bs": lambda: build_mlp_matched(X.shape[1], n_cls, n_params(ref_bs))[0],
+    }
+    heads = [h for h in args.heads.split(",") if h]
+    if "bspline" in heads and "wide_bs" not in heads:
+        heads.append("wide_bs")
+
+    params = {h: n_params(builders[h]()) for h in heads}
+    H_wide = build_mlp_matched(X.shape[1], n_cls, n_params(ref_cheb))[1]
+    H_wide_bs = build_mlp_matched(X.shape[1], n_cls, n_params(ref_bs))[1]
+    print("params", params, "H_wide", H_wide, "H_wide_bs", H_wide_bs, flush=True)
+
+    res = {h: {"acc": [], "f1": []} for h in heads}
+    seeds_done = 0
+    if args.resume and os.path.exists(args.out):
+        prev = json.load(open(args.out, encoding="utf-8"))
+        res = {h: {"acc": list(prev["res"][h]["acc"]), "f1": list(prev["res"][h]["f1"])} for h in heads}
+        seeds_done = len(res[heads[0]]["acc"])
+        print(f"resume: {seeds_done} seeds", flush=True)
+    seeds = DEFAULT_SEEDS[args.seed_start:args.seed_start + args.seeds][seeds_done:]
+    if not args.no_gpu_check:
+        rp.gpu_free_check()
+
+    t0 = time.time()
+    for k, seed in enumerate(seeds):
+        for h in heads:
+            acc, f1, _ = rp.train_with_retry(builders[h], seed, Xtr, Ytr, Xsel, Ysel, Xrep, Yrep,
+                                             select="acc", batch=args.batch, epochs=args.epochs)
+            res[h]["acc"].append(float(acc))
+            res[h]["f1"].append(float(f1))
+            print(f"  seed {seed:>4d} | {h:<8s} acc {acc:.3f} | {time.time()-t0:.0f}s", flush=True)
+        meta = {"feats": os.path.basename(args.feats), "dim": int(X.shape[1]), "scale": args.scale,
+                "grid_range": list(gr), "epochs": args.epochs, "batch": args.batch,
+                "n_train": int(len(tr_idx)), "n_select": int(len(sel_idx)), "n_report": int(len(rep_idx)),
+                "params": params, "H_wide": H_wide, "H_wide_bs": H_wide_bs,
+                "seeds": DEFAULT_SEEDS[args.seed_start:args.seed_start + seeds_done + k + 1]}
+        json.dump({"meta": meta, "res": res}, open(args.out, "w", encoding="utf-8"), indent=2)
+
+    from scipy import stats
+    out = {"meta": meta, "res": res, "summary": {}}
+    ref = "wide" if "wide" in heads else None
+    for h in heads:
+        a = np.array(res[h]["acc"])
+        s = {"mean": float(a.mean()), "sd": float(a.std(ddof=1))}
+        if ref and h != ref and len(a) > 1:
+            b = np.array(res[ref]["acc"])
+            t, p = stats.ttest_rel(a, b)
+            vb = float(b.var(ddof=1))
+            if vb == 0:                     # 参考 head 在饱和任务上零方差（例如 100.000 全中）
+                f, pf = None, None
+                s.update({"F_vs_wide": f, "p_F": pf, "note_F": "wide_sd_zero"})
+            else:
+                f = float(a.var(ddof=1) / vb)
+                pf = float(2 * min(stats.f.cdf(f, len(a) - 1, len(b) - 1), 1 - stats.f.cdf(f, len(a) - 1, len(b) - 1)))
+                s.update({"F_vs_wide": f, "p_F": pf})
+            s.update({"diff_vs_wide": float(a.mean() - b.mean()), "t": float(t), "p": float(p)})
+        if "wide_bs" in heads and h in ("bspline",) and len(a) > 1:
+            b = np.array(res["wide_bs"]["acc"])
+            t, p = stats.ttest_rel(a, b)
+            s.update({"diff_vs_wide_bs": float(a.mean() - b.mean()), "p_vs_wide_bs": float(p)})
+        out["summary"][h] = s
+    json.dump(out, open(args.out, "w", encoding="utf-8"), indent=2)
+    print(json.dumps(out["summary"], indent=2), flush=True)
+
+
+if __name__ == "__main__":
+    main()
+
+
