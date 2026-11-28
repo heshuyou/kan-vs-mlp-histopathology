@@ -1,0 +1,9 @@
+source,head,bacc_argmax_pct,bacc_calibrated_pct,auroc_pct,gap_argmax_pp,gap_calibrated_pp,logit_ratio
+DINOv2-L,cheb,83.82,92.0,97.39,-13.57,-5.39,2.13
+DINOv2-L,bspline,86.25,91.67,95.05,-8.8,-3.38,1.22
+Phikon,cheb,78.81,99.17,99.93,-21.12,-0.76,2.82
+Phikon,bspline,97.2,99.09,99.91,-2.71,-0.82,1.95
+UNI,cheb,84.45,98.73,99.84,-15.39,-1.1,3.58
+UNI,bspline,96.96,98.79,99.88,-2.92,-1.09,1.99
+Virchow2,cheb,99.49,99.56,99.98,-0.49,-0.42,2.01
+Virchow2,bspline,99.65,99.6,99.98,-0.34,-0.39,1.7
