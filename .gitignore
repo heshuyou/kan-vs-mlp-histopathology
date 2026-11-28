@@ -1,0 +1,22 @@
+__pycache__/
+*.pyc
+*.pyo
+
+# Feature caches, prediction dumps and progress markers: reproducible with
+# code/extract_*feats.py and the protocol runners, never deposited.
+*.npz
+*.npy
+*.done
+*_partial.json
+
+# Figure exports are regenerated into code/figures/ by the five make_fig*.py
+# scripts; the canonical copies live in figures/.
+code/figures/*.pdf
+code/figures/*.svg
+code/figures/*.tiff
+code/figures/*.csv
+code/figures/*.alignment.json
+code/figures/*.alignment.svg
+
+.DS_Store
+Thumbs.db
