@@ -1,15 +1,17 @@
 # -*- coding: utf-8 -*-
-"""阈值诊断：跨域 v2 里 cheb/bspline 的 bacc 崩、AUROC 不崩，到底是「排序丢了」还是「阈值偏了」。
+"""Threshold diagnostics: in cross-domain v2 the balanced accuracy of cheb/bspline collapses
+while AUROC does not, so the question is whether the ranking or only the threshold degraded.
 
-对每个 head 同时报：
-  bacc_argmax     —— 现在的报法（0.5 阈值 / argmax）
-  bacc_opt        —— 用最优阈值（本测试集上扫出，乐观，只用于判断排序是否足够）
-  auroc           —— 排序能力
-  logit_abs_mean  —— 输出幅值（KAN 输出随输入幅值放大，这是候选机制）
-  margin          —— 类间概率差的中位数
-  frac_sat        —— softmax 概率 >0.99 或 <0.01 的比例（是否饱和）
+Reported for every head:
+    bacc_argmax     - the current convention (0.5 threshold / argmax)
+    bacc_opt        - the optimal threshold, swept on this test set (optimistic; only used to
+                      judge whether the ranking is adequate)
+    auroc           - ranking ability
+    logit_abs_mean  - output magnitude (KAN outputs grow with input magnitude; a candidate mechanism)
+    margin          - median between-class probability gap
+    frac_sat        - fraction of softmax probabilities above 0.99 or below 0.01 (saturation)
 
-用法：python diag_threshold.py --src phikon --seeds 2 --out diag_phikon.json
+Usage: python diag_threshold.py --src phikon --seeds 2 --out diag_phikon.json
 """
 import os, sys, json, argparse
 import numpy as np
@@ -52,7 +54,7 @@ def train_logits(head, Xtr, Ytr, Xte, epochs=15, bs=256):
 
 
 def best_bacc(P1, Y):
-    """在 P(类1) 上扫阈值，取平衡准确率最大（乐观上界）。"""
+    """Sweep the threshold on P(class 1) and keep the maximum balanced accuracy (an optimistic bound)."""
     cand = np.unique(np.round(P1, 6))
     if len(cand) > 400:
         cand = np.quantile(P1, np.linspace(0, 1, 400))

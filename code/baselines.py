@@ -1,15 +1,20 @@
 # -*- coding: utf-8 -*-
 """
-LC25000 基线对比实验脚本
-用于与 KAN 分类模型做公平对比：
-  - mlp             : 与 KAN 完全相同的 CNN 特征提取器 + MLP 分类头（隔离"KAN 头 vs MLP 头"的贡献）
-  - resnet50        : ImageNet 预训练 ResNet50，冻结骨干，仅训练新分类头（迁移学习基线）
-  - efficientnet_b0 : ImageNet 预训练 EfficientNet-B0，冻结骨干，仅训练新分类头
+Baseline comparison experiments on LC25000.
+Built for a fair comparison against the KAN classifier:
+  - mlp             : the same CNN feature extractor as KAN plus an MLP head
+                       (isolates the contribution of "KAN head vs MLP head")
+  - resnet50        : ImageNet-pretrained ResNet50 with a frozen backbone and a newly
+                       trained head (transfer-learning baseline)
+  - efficientnet_b0 : ImageNet-pretrained EfficientNet-B0 with a frozen backbone and a
+                       newly trained head
 
-与 KAN20260125.py 保持一致：同一数据管线、同一数据增强、同一优化器与损失、同一 image_size=256。
-只依赖 torch / torchvision / numpy / PIL，指标用 numpy 手写（不依赖 sklearn/matplotlib），结果写入 JSON + txt。
+Kept identical to KAN20260125.py: same data pipeline, same augmentation, same optimizer
+and loss, same image_size=256.
+Depends only on torch / torchvision / numpy / PIL. Metrics are hand-written in numpy (no
+sklearn/matplotlib); results are written to JSON + txt.
 
-用法示例：
+Example usage:
   python baselines.py --model mlp --epochs 30
   python baselines.py --model resnet50 --epochs 15
   python baselines.py --model efficientnet_b0 --epochs 15
@@ -43,7 +48,7 @@ def set_seed(seed=42):
 
 
 class PathologyDataset(Dataset):
-    """与 KAN 版本一致的病理图像数据集类。"""
+    """Histopathology dataset class, identical to the KAN version."""
 
     def __init__(self, label_file, img_dir, transform=None):
         self.img_dir = img_dir
@@ -56,7 +61,7 @@ class PathologyDataset(Dataset):
                     continue
                 img_path, label = line.rsplit(" ", 1)
                 self.samples.append((img_path, int(label)))
-        print(f"加载了 {len(self.samples)} 个样本")
+        print(f"Loaded {len(self.samples)} samples")
 
     def __len__(self):
         return len(self.samples)
@@ -65,7 +70,7 @@ class PathologyDataset(Dataset):
         img_path, label = self.samples[idx]
         full_path = os.path.join(self.img_dir, img_path)
         if not os.path.exists(full_path):
-            raise FileNotFoundError(f"找不到图像: {full_path}")
+            raise FileNotFoundError(f"Image not found: {full_path}")
         image = Image.open(full_path).convert("RGB")
         if self.transform is not None:
             image = self.transform(image)
@@ -73,7 +78,8 @@ class PathologyDataset(Dataset):
 
 
 # ----------------------------------------------------------------------
-# 与 KAN20260125.py 完全一致的轻量 CNN 特征提取器（用于 MLP 基线，保证架构相同）
+# Lightweight CNN feature extractor identical to KAN20260125.py (used for the MLP baseline
+# so that both share the same architecture)
 # ----------------------------------------------------------------------
 class FeatureExtractor(nn.Module):
     def __init__(self, feature_dim=256):
@@ -114,7 +120,7 @@ class FeatureExtractor(nn.Module):
 
 
 # ----------------------------------------------------------------------
-# KAN 分类头（切比雪夫多项式基）——与 KAN20260125.py 完全一致，用于 GPU 复现
+# KAN head (Chebyshev polynomial basis) - identical to KAN20260125.py, kept for GPU reproduction
 # ----------------------------------------------------------------------
 class ChebyshevPolynomialLayer(nn.Module):
     def __init__(self, degree=5):
@@ -166,7 +172,7 @@ class KANBlock(nn.Module):
 
 
 class KANClassifier(nn.Module):
-    """CNN 特征提取器 + KAN 分类头（256->128->64->32->5），复现 KAN20260125.py。"""
+    """CNN feature extractor + KAN head (256->128->64->32->5); reproduces KAN20260125.py."""
 
     def __init__(self, num_classes=NUM_CLASSES, feature_dim=256, kan_degree=5, dropout=0.2):
         super().__init__()
@@ -198,7 +204,7 @@ class KANClassifier(nn.Module):
 
 
 class MLPBaseline(nn.Module):
-    """与 KAN 分类头同层数的 MLP 分类头（256->128->64->32->5）。"""
+    """MLP head with the same layer count as the KAN head (256->128->64->32->5)."""
 
     def __init__(self, feature_dim=256, num_classes=NUM_CLASSES, dropout=0.2):
         super(MLPBaseline, self).__init__()
@@ -231,11 +237,11 @@ def get_model(name):
             p.requires_grad = False
         model.classifier[1] = nn.Linear(model.classifier[1].in_features, NUM_CLASSES)
         return model
-    raise ValueError(f"未知模型: {name}")
+    raise ValueError(f"Unknown model: {name}")
 
 
 def compute_metrics(preds, targets):
-    """用 numpy 手写计算准确率与各类别 P/R/F1，避免依赖 sklearn。"""
+    """Accuracy and per-class P/R/F1 computed in plain numpy, avoiding a sklearn dependency."""
     preds = np.asarray(preds)
     targets = np.asarray(targets)
     acc = float((preds == targets).mean())
@@ -269,13 +275,13 @@ def main():
     parser.add_argument("--out", default="baseline_results")
     args = parser.parse_args()
 
-    # 默认轮数：冻结骨干的迁移学习收敛快，用较少轮数
+    # Default epochs: transfer learning on a frozen backbone converges quickly, so fewer epochs suffice
     if args.epochs is None:
         args.epochs = 30 if args.model in ("mlp", "kan") else 15
 
     set_seed(42)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"模型: {args.model} | 设备: {device} | epochs: {args.epochs}")
+    print(f"Model: {args.model} | device: {device} | epochs: {args.epochs}")
     if device == "cuda":
         print(f"GPU: {torch.cuda.get_device_name(0)}")
 
@@ -304,7 +310,7 @@ def main():
     model = get_model(args.model).to(device)
     n_params = sum(p.numel() for p in model.parameters())
     n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    print(f"总参数: {n_params:,} | 可训练参数: {n_trainable:,}")
+    print(f"Total params: {n_params:,} | trainable params: {n_trainable:,}")
 
     criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
     optimizer = optim.AdamW(filter(lambda p: p.requires_grad, model.parameters()),
@@ -346,7 +352,7 @@ def main():
         val_acc = 100.0 * vc / vtot
         scheduler.step()
         best_acc = max(best_acc, val_acc)
-        # 断点续训：每 epoch 保存最佳模型与进度，训练被中断也不丢结果
+        # Checkpointing: save the best model and the progress every epoch so an interrupted run loses nothing
         if val_acc > prev_best:
             torch.save(model.state_dict(), os.path.join(args.out, f"{args.model}_best.pth"))
             prev_best = val_acc
@@ -361,7 +367,7 @@ def main():
         print(f"Epoch {epoch:2d}/{args.epochs} | train_loss {train_loss:.4f} acc {train_acc:.2f}% "
               f"| val_loss {val_loss:.4f} acc {val_acc:.2f}% | {time.time()-t0:.1f}s")
 
-    # 最终测试集评估
+    # Final evaluation on the test set
     model.eval()
     preds, targets = [], []
     with torch.no_grad():
@@ -395,12 +401,12 @@ def main():
         json.dump(result, f, ensure_ascii=False, indent=2)
 
     lines = [
-        f"模型: {args.model}  设备: {device}  epochs: {args.epochs}",
-        f"可训练参数: {n_trainable:,} / {n_params:,}",
-        f"测试准确率: {acc*100:.2f}%  (best val: {best_acc:.2f}%)",
+        f"Model: {args.model}  device: {device}  epochs: {args.epochs}",
+        f"Trainable params: {n_trainable:,} / {n_params:,}",
+        f"Test accuracy: {acc*100:.2f}%  (best val: {best_acc:.2f}%)",
         f"macro P/R/F1: {macro_p:.4f} / {macro_r:.4f} / {macro_f1:.4f}",
         "",
-        "各类别指标 (precision / recall / f1 / support):",
+        "Per-class metrics (precision / recall / f1 / support):",
     ]
     for c in per_class:
         lines.append(f"  {c['class']:<12s} {c['precision']:.4f}  {c['recall']:.4f}  {c['f1']:.4f}  {c['support']}")
@@ -408,7 +414,7 @@ def main():
         f.write("\n".join(lines) + "\n")
 
     print("\n" + "\n".join(lines))
-    print(f"\n结果已保存: {out_json} / {out_txt}")
+    print(f"\nResults saved to: {out_json} / {out_txt}")
 
 
 if __name__ == "__main__":

@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-效率测量（KAN / 窄 MLP / 宽 MLP 分类头）：
-  - 参数量（sum）
-  - FLOPs（解析计算：Linear=2*in*out；KAN=out*in*(2*(degree+1)-1) + Chebyshev基开销）
-  - batch=1 单图推理时延（CUDA event，多次取均值）
+Efficiency measurement (KAN / narrow MLP / wide MLP heads):
+    - parameter count (sum)
+    - FLOPs (analytic: Linear=2*in*out; KAN=out*in*(2*(degree+1)-1) plus the Chebyshev basis cost)
+    - batch=1 single-image inference latency (CUDA events, averaged over repeats)
 
-用法：conda activate gpt2 && python efficiency_measure.py
+Usage: conda activate gpt2 && python efficiency_measure.py
 """
 import os
 import time
@@ -48,16 +48,16 @@ def build_mlp_wide(d_in=D_IN, n_cls=N_CLS, H=528):
 
 
 def count_flops(m, d_in=D_IN):
-    """解析计算 FLOPs。遍历模块，Linear 与 KANLayer 分别计算。"""
+    """Analytic FLOPs. Walk the modules and handle Linear and KANLayer separately."""
     total = 0
     for mod in m.modules():
         if isinstance(mod, nn.Linear):
             total += 2 * mod.in_features * mod.out_features
         elif isinstance(mod, KANLayer):
             in_f, out_f, deg = mod.in_features, mod.out_features, mod.degree
-            # 加权求和：out*in 个 (degree+1) 项求和 → (degree+1)乘 + (degree)加
+            # Weighted sum: out*in sums of (degree+1) terms -> (degree+1) multiplies + degree adds
             total += out_f * in_f * (2 * (deg + 1) - 1)
-            # Chebyshev 基：每个输入计算 degree 次递推（2乘1加）
+            # Chebyshev basis: degree recurrences per input (2 multiplies, 1 add)
             total += in_f * deg * 3
     return total
 
@@ -83,27 +83,27 @@ def measure_latency(m, d_in=D_IN, warmup=20, runs=200):
 def main():
     heads = {
         "KAN（1.64M）": build_kan_head(),
-        "窄 MLP（0.27M）": build_mlp_narrow(),
-        "宽 MLP（1.64M）": build_mlp_wide(),
+        "narrow MLP (0.27M)": build_mlp_narrow(),
+        "wide MLP (1.64M)": build_mlp_wide(),
     }
-    print(f"设备 {DEVICE}，输入维度 {D_IN}，输出 {N_CLS} 类\n")
-    print(f"{'头':<16}{'参数量':>12}{'FLOPs':>12}{'时延(ms)':>12}{'时延/宽MLP':>14}")
+    print(f"Device {DEVICE}, input dim {D_IN}, {N_CLS} output classes\n")
+    print(f"{'head':<16}{'params':>12}{'FLOPs':>12}{'latency(ms)':>12}{'lat/wide MLP':>14}")
     base = None
     for name, m in heads.items():
         p = n_params(m)
         f = count_flops(m)
         t = measure_latency(m)
-        if "宽 MLP" in name:
+        if "wide MLP" in name:
             base = t
         print(f"{name:<16}{p:>12,}{f:>12,}{t:>12.4f}{'-' if base is None else '':>14}")
-    # 相对时延
-    print("\n相对推理时延（以宽 MLP 为 1）：")
+    # Relative latency
+    print("\nRelative inference latency (wide MLP = 1):")
     kan = measure_latency(build_kan_head())
     mlp_n = measure_latency(build_mlp_narrow())
     mlp_w = measure_latency(build_mlp_wide())
     print(f"  KAN      = {kan/mlp_w:.2f}x")
-    print(f"  窄 MLP   = {mlp_n/mlp_w:.2f}x")
-    print(f"  宽 MLP   = 1.00x")
+    print(f"  narrow MLP = {mlp_n/mlp_w:.2f}x")
+    print(f"  wide MLP   = 1.00x")
 
 
 if __name__ == "__main__":

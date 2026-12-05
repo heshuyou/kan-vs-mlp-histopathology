@@ -1,18 +1,21 @@
 # -*- coding: utf-8 -*-
 """
-通用特征提取：把冻结的（病理）基础模型特征缓存成 npz，供 head 训练复用。
+Generic feature extraction: cache frozen (pathology) foundation-model features to npz so that
+head training can reuse them.
 
-支持：
+Supported:
   --model phikon        owkin/phikon        ViT-B/16  -> 768
   --model phikon2       owkin/phikon-v2     ViT-L/16  -> 1024
   --model dinov2l       facebook/dinov2-large ViT-L/16 -> 1024
-  --model uni2h         MahmoodLab/UNI2-h   ViT-L/14@224 -> 1536 (timm 加载)
-  --model virchow2      paige-ai/Virchow2   ViT-H/14  -> 2560 (需 trust_remote_code, 待启用)
+    --model uni2h         MahmoodLab/UNI2-h   ViT-L/14@224 -> 1536 (loaded via timm)
+    --model virchow2      paige-ai/Virchow2   ViT-H/14  -> 2560 (needs trust_remote_code; pending)
 
-输入：列表文件，每行 `相对路径 [标签]`（标签可缺省），或 CRC 的 `类别/文件`。
-输出：<out>.npz，含 X(float32, N×D)、paths(str)、labels(int, 缺省 -1)。
+Input: a list file with one `relative/path [label]` per line (the label is optional), or
+`class/file` for CRC.
+Output: <out>.npz containing X (float32, N x D), paths (str) and labels (int, -1 by default).
 
-支持断点续跑：过程写入 <out>.npy (memmap) + <out>.done，完成后合并为 npz。
+Resumable: progress is written to <out>.npy (memmap) plus <out>.done and merged into npz at
+the end.
 """
 import os, sys, time, json, argparse
 import numpy as np
@@ -70,12 +73,12 @@ def build_hf(repo, kind):
 
 
 def _build_timm_uni(repo, weight_file, **kw):
-    """MahmoodLab 系列：timm 架构 + 官方 state_dict（timm>=1.0 的现行 kwargs）。"""
+    """MahmoodLab models: timm architecture + official state_dict (current timm>=1.0 kwargs)."""
     import timm
     from functools import partial
     from huggingface_hub import hf_hub_download
     from torch import nn
-    if "norm_eps" in kw:                       # 局部 eps 覆盖（UNI 用 1e-6）
+    if "norm_eps" in kw:                       # local eps override (UNI uses 1e-6)
         eps = kw.pop("norm_eps")
         kw["norm_layer"] = partial(nn.LayerNorm, eps=eps)
     model = timm.create_model("vit_large_patch16_224", pretrained=False, **kw)
@@ -96,7 +99,7 @@ def build_uni():
 def build_uni2h():
     import timm
     from huggingface_hub import hf_hub_download
-    # ViT-H/14(16 头) + 8 reg + 打包 SwiGLU（fc1 8192 = 2×4096）：int(1536*5.3333)=8192
+    # ViT-H/14 (16 heads) + 8 registers + fused SwiGLU (fc1 8192 = 2x4096): int(1536*5.3333)=8192
     model = timm.create_model("vit_large_patch16_224", pretrained=False,
                               img_size=224, patch_size=14, depth=24, num_heads=24,
                               init_values=1e-5, embed_dim=1536, num_classes=0,
@@ -110,10 +113,11 @@ def build_uni2h():
 
 
 def build_virchow2():
-    """paige-ai/Virchow2：ViT-H/14 + 4 register tokens，官方特征 = [CLS ‖ patch 均值] 共 2560 维。"""
+    """paige-ai/Virchow2: ViT-H/14 plus 4 register tokens; the official feature is
+    [CLS || patch mean], 2560-d in total."""
     import timm
     from huggingface_hub import hf_hub_download
-    # ViT-H/14 + 4 reg + 打包式 SwiGLU(fc1 6832 = 2×3416)：mlp_ratio 5.3375 使 hidden=6832
+    # ViT-H/14 + 4 registers + fused SwiGLU (fc1 6832 = 2x3416): mlp_ratio 5.3375 gives hidden=6832
     model = timm.create_model("vit_huge_patch14_224", pretrained=False,
                               init_values=1e-4, num_classes=0, reg_tokens=4,
                               mlp_layer=timm.layers.SwiGLUPacked, mlp_ratio=5.3375)
@@ -126,11 +130,11 @@ def build_virchow2():
 def build_hibou():
     import sys, types
     from transformers import AutoModel
-    if "transformers.onnx" not in sys.modules:      # transformers>=5 删了这个模块，远端代码仍在 import
+    if "transformers.onnx" not in sys.modules:      # transformers>=5 removed this module but the remote code still imports it
         stub = types.ModuleType("transformers.onnx")
         stub.OnnxConfig = type("OnnxConfig", (), {})
         sys.modules["transformers.onnx"] = stub
-    import transformers.utils.backbone_utils as _bu   # v5 精简了 backbone_utils
+    import transformers.utils.backbone_utils as _bu   # v5 slimmed down backbone_utils
     for _n in ("BackboneConfigMixin",):
         if not hasattr(_bu, _n):
             setattr(_bu, _n, type(_n, (), {}))
@@ -142,7 +146,8 @@ def build_hibou():
 
 
 def build_conch():
-    """MahmoodLab/CONCH：CLIP 视觉-语言模型，只取图像编码器（448×448 ViT-B/16 -> 512 维）。"""
+    """MahmoodLab/CONCH: a CLIP vision-language model; only the image encoder is used
+    (448x448 ViT-B/16 -> 512-d)."""
     import open_clip
     from conch.open_clip_custom import create_model_from_pretrained
     model, _ = create_model_from_pretrained("conch_ViT-B-16", checkpoint_path=_hf_local("MahmoodLab/CONCH", "pytorch_model.bin"))
@@ -209,9 +214,9 @@ def main():
         dev = args.device
     model = model.to(dev)
     if dev == "cuda":
-        model = model.half()          # fp16 推理，4GB 显存必需
+        model = model.half()          # fp16 inference, required for 4 GB of VRAM
     torch.set_grad_enabled(False)
-    if kind == "conch":               # CLIP 归一化参数
+    if kind == "conch":               # CLIP normalization statistics
         m_, s_ = (0.48145466, 0.4578275, 0.40821073), (0.26862954, 0.26130258, 0.27577711)
     else:
         m_, s_ = MEAN, STD
@@ -229,7 +234,7 @@ def main():
 
     labels = np.array([lab for _, lab in rows], dtype=np.int32)
     paths = np.array([p for p, _ in rows])
-    # 已跑满但 npz 缺失/损坏 -> 直接从 memmap 重建，不重跑推理
+    # Fully processed but the npz is missing or corrupt -> rebuild it from the memmap, do not re-run inference
     if got >= N:
         np.savez(args.out + ".npz", X=np.asarray(X), labels=labels, paths=paths)
         print("rebuild from memmap ->", args.out + ".npz", X.shape, flush=True)

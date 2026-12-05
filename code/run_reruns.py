@@ -105,7 +105,7 @@ def main():
         if r.returncode != 0:
             print("  step failed with exit code %d; rerun the same script to resume."
                   % r.returncode, flush=True)
-    print("\nFinished. Results: 重跑结果汇总.md and the *_n20.json files.", flush=True)
+    print("\nFinished. Results: rerun_summary.md and the *_n20.json files.", flush=True)
 
 
 if __name__ == "__main__":

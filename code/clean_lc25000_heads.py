@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-LC25000 清洗后（去重+无泄漏）冻结骨干多种子实验：
-  冻结 ResNet50 / EfficientNet-B0 缓存特征，只训分类头。
-  三种头对比：KAN / MLP（同深度 128-64-32）/ MLP-matched（3 隐层等宽、参数量≈KAN）。
-  固定数据划分（train_clean.txt / val_clean.txt），种子只影响头初始化与训练随机性。
-  输出：各头 mean±std、配对 t 检验（KAN vs MLP / KAN vs MLP-matched）、F 检验、参数量。
+Multi-seed frozen-backbone experiments on the cleaned LC25000 (deduplicated, no leakage):
+    ResNet50 / EfficientNet-B0 features are cached once and only the heads are trained.
+    Three heads: KAN / MLP (same depth, 128-64-32) / MLP-matched (three equal-width hidden
+    layers, parameter count ~ KAN).
+    The split is fixed (train_clean.txt / val_clean.txt); the seed only affects head
+    initialization and training randomness.
+    Output: mean+/-std per head, paired t-test (KAN vs MLP / KAN vs MLP-matched), F-test and
+    parameter counts.
 
-用法：conda activate gpt2 && python clean_lc25000_heads.py --backbone resnet50 --seeds 20
+Usage: conda activate gpt2 && python clean_lc25000_heads.py --backbone resnet50 --seeds 20
 """
 import os
 import json
@@ -76,7 +79,7 @@ def build_mlp_head(d_in, n_cls=5):
 
 
 def build_mlp_matched(d_in, n_cls=5, target=None):
-    """3 隐层等宽 H 的 MLP，参数量尽量接近 target（=KAN 头）。"""
+    """MLP with three equal-width hidden layers of width H, parameters as close to target (the KAN head) as possible."""
     best_H, best_diff = None, None
     for H in range(64, 2049, 4):
         p = 2 * H * H + (d_in + n_cls + 2) * H + n_cls
@@ -151,23 +154,23 @@ def main():
     print(f"[{args.backbone}] train {len(train_ds)} | val {len(val_ds)}")
 
     backbone, dim = build_backbone(args.backbone)
-    print(f"特征维 {dim}，预计算冻结骨干特征 ...", flush=True)
+    print(f"Feature dim {dim}; precomputing frozen-backbone features ...", flush=True)
     cache_path = os.path.join(BASE, "KAN", f"lc25000_feats_{args.backbone}.npz")
     if os.path.exists(cache_path):
         d = np.load(cache_path)
         Xtr, Ytr, Xva, Yva = d["Xtr"], d["Ytr"], d["Xva"], d["Yva"]
-        print("加载缓存特征")
+        print("Loading cached features")
     else:
         Xtr, Ytr = precompute(backbone, train_ds)
         Xva, Yva = precompute(backbone, val_ds)
         np.savez(cache_path, Xtr=Xtr, Ytr=Ytr, Xva=Xva, Yva=Yva)
-        print(f"特征已缓存: {cache_path}")
+        print(f"Features cached: {cache_path}")
     print(f"train {Xtr.shape} | val {Xva.shape}")
 
     kan = build_kan_head(dim)
     mlp = build_mlp_head(dim)
     mlp_matched, H = build_mlp_matched(dim, target=n_params(kan))
-    print(f"参数量：KAN {n_params(kan):,} | MLP {n_params(mlp):,} | MLP-matched(H={H}) {n_params(mlp_matched):,}")
+    print(f"Params: KAN {n_params(kan):,} | MLP {n_params(mlp):,} | MLP-matched (H={H}) {n_params(mlp_matched):,}")
 
     seeds = DEFAULT_SEEDS[:args.seeds]
     partial_path = os.path.join(BASE, "KAN", f"clean_lc25000_{args.backbone}_partial.json")
@@ -177,7 +180,7 @@ def main():
         with open(partial_path, encoding="utf-8") as f:
             results = json.load(f)
         start = len(results["kan"])
-        print(f"从第 {start}/{len(seeds)} 个种子续跑", flush=True)
+        print(f"Resuming from seed {start}/{len(seeds)}", flush=True)
     for i in range(start, len(seeds)):
         seed = seeds[i]
         set_seed(seed)
@@ -190,7 +193,7 @@ def main():
         results["mlp"].append(a_mlp)
         results["mlp_matched"].append(a_mm)
         print(f"  seed {seed:>4d}: KAN {a_kan:6.3f}% | MLP {a_mlp:6.3f}% | MLP-matched {a_mm:6.3f}%", flush=True)
-        # 增量保存，防中断丢失
+        # Save incrementally so an interruption loses nothing
         with open(os.path.join(BASE, "KAN", f"clean_lc25000_{args.backbone}_partial.json"), "w", encoding="utf-8") as f:
             json.dump(results, f)
 
@@ -198,7 +201,7 @@ def main():
     out = {"backbone": args.backbone, "feature_dim": dim, "seeds": len(seeds),
            "params": {"kan": n_params(kan), "mlp": n_params(mlp), "mlp_matched": n_params(mlp_matched),
                       "mlp_matched_H": H}}
-    print("\n================ 汇总 ================")
+    print("\n================ Summary ================")
     for k in ("kan", "mlp", "mlp_matched"):
         a = np.array(results[k])
         out[f"{k}_mean"] = a.mean()
@@ -214,13 +217,13 @@ def main():
         p_f = 2 * (1 - stats.f.cdf(F, len(kan_a) - 1, len(oth_a) - 1))
         out[f"kan_vs_{other}"] = {"diff_mean": d.mean(), "diff_std": d.std(ddof=1),
                                   "t": t, "p": p, "F": F, "p_f": p_f}
-        print(f"KAN vs {other}: 配对差 {d.mean():+.4f}%±{d.std(ddof=1):.4f}% | "
+        print(f"KAN vs {other}: paired diff {d.mean():+.4f}% +/- {d.std(ddof=1):.4f}% | "
               f"t={t:.3f} p={p:.4f} | F={F:.2f} p={p_f:.4f}")
 
     out_path = os.path.join(BASE, "KAN", f"clean_lc25000_{args.backbone}.json")
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
-    print(f"结果已保存: {out_path}")
+    print(f"Results saved to: {out_path}")
 
 
 if __name__ == "__main__":

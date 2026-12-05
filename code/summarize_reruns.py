@@ -14,7 +14,7 @@ KAN = os.environ.get(
     "KAN_DATA",
     os.path.dirname(os.path.abspath(__file__)),
 )
-OUT = os.path.join(KAN, "重跑结果汇总.md")
+OUT = os.path.join(KAN, "rerun_summary.md")
 ORDER = ["probe", "narrow", "cheb", "wide", "bspline", "wide_bs"]
 LBL = {"probe": "linear probe", "narrow": "narrow MLP", "cheb": "Chebyshev KAN",
        "wide": "wide MLP (cheb-matched)", "bspline": "B-spline KAN",
@@ -34,7 +34,7 @@ def paired(res, k, m):
 
 files = sorted(glob.glob(os.path.join(KAN, "*_n20.json")))
 
-lines = ["# 重跑结果汇总", ""]
+lines = ["# Rerun summary", ""]
 for fp in files:
     d = json.load(open(fp, encoding="utf-8"))
     m = d.get("meta", {})

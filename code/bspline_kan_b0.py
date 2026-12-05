@@ -1,26 +1,33 @@
 # -*- coding: utf-8 -*-
 """
-实验 A-B0：B-spline KAN 对照，EfficientNet-B0（1280 维特征）分支。
+Experiment A-B0: B-spline KAN control on the EfficientNet-B0 branch (1280-d features).
 
-与 bspline_kan_experiment.py 完全同一套层定义、训练流程与统计口径，只改三处：
-  1. 读取 B0 的特征缓存（默认自动搜索 KAN/lc25000_feats_*b0*.npz / *efficientnet*.npz）；
-  2. B-spline 头与参数对齐宽 MLP 默认使用**相同 batch size**（默认 512），
-     避免 ResNet50 分支中 256 vs 512 的不对等（正文表注已披露此事）；
-  3. 结果单独存 bspline_kan_b0_result.json，不影响已有结果文件。
+Same layer definitions, training loop and statistics as bspline_kan_experiment.py,
+with exactly three changes:
+  1. it reads the B0 feature cache (by default it searches KAN/lc25000_feats_*b0*.npz /
+     *efficientnet*.npz);
+  2. the B-spline head and the parameter-matched wide MLP use the **same batch size** by
+     default (512),
+     avoiding the 256 vs 512 asymmetry of the ResNet50 branch (disclosed in the table note
+     of the paper);
+  3. results go to bspline_kan_b0_result.json, leaving the existing result files untouched.
 
-预期参数量（1280 维输入）：B-spline KAN 1,568,608；对齐宽 MLP 宽度 H=620（约 1,567,365）。
+Expected parameter counts (1280-d input): B-spline KAN 1,568,608; matched wide MLP at
+width H=620 (about 1,567,365).
 
-用法：
+Usage:
     conda activate gpt2
     cd code
-    python bspline_kan_b0.py --seeds 20                # 默认 batch 512，两个头一致
-    python bspline_kan_b0.py --seeds 20 --batch 256    # 若 4GB 显存不足，整体降到 256
+    python bspline_kan_b0.py --seeds 20                # default batch 512, identical for both heads
+    python bspline_kan_b0.py --seeds 20 --batch 256    # drop to 256 if 4 GB of VRAM is tight
 
-若想顺带补做 ResNet50 分支的 batch 一致性对照（堵住 0.43 pp 的质疑）：
+To additionally run the batch-consistency control on the ResNet50 branch (closing the
+0.43 pp objection):
     python bspline_kan_b0.py --feats ../KAN/lc25000_feats_resnet50.npz \
         --tag resnet50_b256 --batch 256 --seeds 10
 
-注意：--tag 不同会生成不同的 partial / 结果文件，不会覆盖 bspline_kan_result.json。
+Note: a different --tag produces different partial and result files and never overwrites
+bspline_kan_result.json.
 """
 import os
 import glob
@@ -43,25 +50,25 @@ DEFAULT_SEEDS = [42, 123, 2024, 7, 99, 100, 200, 300, 400, 500,
 
 
 def resolve_feats(path_arg):
-    """未指定 --feats 时，自动找 EfficientNet-B0 的特征缓存。"""
+    """Locate the EfficientNet-B0 feature cache when --feats is not given."""
     if path_arg:
         if not os.path.exists(path_arg):
-            raise FileNotFoundError(f"找不到特征文件: {path_arg}")
+            raise FileNotFoundError(f"Feature file not found: {path_arg}")
         return path_arg
 
     kandir = os.path.join(BASE, "KAN")
     cands = glob.glob(os.path.join(kandir, "lc25000_feats_*.npz"))
     if not cands:
         raise FileNotFoundError(
-            f"{kandir} 下没有 lc25000_feats_*.npz，请先跑一次\n"
+            f"no lc25000_feats_*.npz under {kandir}; run the extractor once\n"
             f"  python clean_lc25000_heads.py --backbone efficientnet_b0 --seeds 1\n"
-            f"以生成特征缓存，或用 --feats 指定路径。")
-    # 优先匹配 b0 / efficientnet
+            f"to build the feature cache, or pass a path with --feats.")
+    # Prefer b0 / efficientnet
     keyed = [p for p in cands if ("b0" in os.path.basename(p).lower()
                                 or "efficient" in os.path.basename(p).lower())]
     if len(keyed) == 1:
         return keyed[0]
-    print("[!] 找到多个候选特征文件，请用 --feats 指定其一：")
+    print("[!] Several candidate feature files found; pick one with --feats:")
     for p in (keyed or cands):
         print("    " + p)
     raise SystemExit(1)
@@ -80,7 +87,7 @@ def n_params(m):
 
 
 class BsplineKANLayer(nn.Module):
-    """B-spline KAN 层（共享网格），base(linear) + spline(b-spline)。与主实验一致。"""
+    """B-spline KAN layer (shared grid), base(linear) + spline(b-spline); as in the main experiment."""
 
     def __init__(self, in_features, out_features, grid_size=5, spline_order=3, grid_range=[-1, 1]):
         super().__init__()
@@ -141,7 +148,7 @@ def build_bspline_kan_head(d_in, n_cls=N_CLS, grid_size=5, spline_order=3):
 
 
 def build_mlp_matched(d_in, target, n_cls=N_CLS):
-    """与主实验相同的宽度搜索：三层统一宽度 H，步长 4。"""
+    """Same width search as the main experiment: one width H for all three layers, step 4."""
     best_H, best_diff = None, None
     for H in range(64, 2049, 4):
         p = 2 * H * H + (d_in + n_cls + 2) * H + n_cls
@@ -161,7 +168,7 @@ def train_head(head, Xtr, Ytr, Xva, Yva, epochs=15, batch_size=512):
     tr = torch.utils.data.TensorDataset(torch.from_numpy(Xtr), torch.from_numpy(Ytr))
     va = torch.utils.data.TensorDataset(torch.from_numpy(Xva), torch.from_numpy(Yva))
     tr_dl = DataLoader(tr, batch_size=batch_size, shuffle=True)
-    va_dl = DataLoader(va, batch_size=max(batch_size, 512))  # 仅影响评估速度，不改变结果
+    va_dl = DataLoader(va, batch_size=max(batch_size, 512))  # affects evaluation speed only, never the result
     opt = optim.AdamW(head.parameters(), lr=1e-3, weight_decay=1e-4)
     sched = optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
     crit = nn.CrossEntropyLoss(label_smoothing=0.1)
@@ -192,14 +199,14 @@ def train_head(head, Xtr, Ytr, Xva, Yva, epochs=15, batch_size=512):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--seeds", type=int, default=20, help="种子个数，最多 20（按论文固定种子序列取前 N 个）")
-    ap.add_argument("--batch", type=int, default=512, help="两个头统一使用的 batch size")
+    ap.add_argument("--seeds", type=int, default=20, help="number of seeds, at most 20 (the first N of the fixed seed sequence used in the paper)")
+    ap.add_argument("--batch", type=int, default=512, help="batch size shared by both heads")
     ap.add_argument("--bspline-batch", type=int, default=None,
-                    help="仅当显存不够、需要给 B-spline 头单独降 batch 时使用；默认与 --batch 相同")
+                    help="only when VRAM is insufficient and the B-spline head alone needs a smaller batch; defaults to --batch")
     ap.add_argument("--grid-size", type=int, default=5)
     ap.add_argument("--spline-order", type=int, default=3)
-    ap.add_argument("--feats", type=str, default=None, help="特征 npz 路径，缺省自动搜索 B0 缓存")
-    ap.add_argument("--tag", type=str, default=None, help="结果文件后缀标识，缺省由特征文件名推断")
+    ap.add_argument("--feats", type=str, default=None, help="path to the feature npz; by default the B0 cache is searched")
+    ap.add_argument("--tag", type=str, default=None, help="suffix tag for the result file; inferred from the feature file name by default")
     args = ap.parse_args()
 
     feats = resolve_feats(args.feats)
@@ -214,24 +221,24 @@ def main():
     Xva, Yva = d["Xva"].astype(np.float32), d["Yva"]
     dim = int(Xtr.shape[1])
     seeds = DEFAULT_SEEDS[:args.seeds]
-    print(f"特征文件 : {feats}")
-    print(f"train {Xtr.shape} | val {Xva.shape} | 特征维 {dim} | tag {tag}")
+    print(f"Feature file : {feats}")
+    print(f"train {Xtr.shape} | val {Xva.shape} | dim {dim} | tag {tag}")
     if dim != 1280:
-        print(f"[!] 当前特征维为 {dim}，与 EfficientNet-B0 的 1280 维不符；确认 --feats 指对了文件。")
+        print(f"[!] feature dim is {dim}, not the 1280 expected for EfficientNet-B0; check that --feats points to the right file.")
 
     bkan = build_bspline_kan_head(dim, grid_size=args.grid_size, spline_order=args.spline_order)
     mm, H = build_mlp_matched(dim, n_params(bkan))
     bs_batch = args.bspline_batch or args.batch
-    print(f"B-spline KAN 参数量 {n_params(bkan):,} | 参数对齐宽 MLP(H={H}) {n_params(mm):,}")
-    print(f"batch: B-spline {bs_batch} | 宽 MLP {args.batch}")
+    print(f"B-spline KAN params {n_params(bkan):,} | matched wide MLP (H={H}) {n_params(mm):,}")
+    print(f"batch: B-spline {bs_batch} | wide MLP {args.batch}")
     if bs_batch != args.batch:
-        print("[!] 两个头 batch 不一致，B0 分支的对照将不是完全受控的比较。")
+        print("[!] the two heads use different batches, so the B0 control is not a fully controlled comparison.")
 
     res = {"bspline_kan": [], "mlp_matched": [], "epoch_sec": []}
     if os.path.exists(partial_path):
         with open(partial_path, encoding="utf-8") as f:
             res = json.load(f)
-        print(f"发现断点文件，已完成 {len(res['bspline_kan'])} 个种子，继续。")
+        print(f"Checkpoint found; {len(res['bspline_kan'])} seeds already done, resuming.")
 
     for i, seed in enumerate(seeds):
         if len(res["bspline_kan"]) > i:
@@ -248,24 +255,24 @@ def main():
             a_m = train_head(build_mlp_matched(dim, n_params(bkan))[0],
                              Xtr, Ytr, Xva, Yva, batch_size=args.batch)
         except torch.cuda.OutOfMemoryError:
-            print(f"\n[!] seed {seed} 显存不足。请整体降低 batch 重跑：")
+            print(f"\n[!] seed {seed} ran out of VRAM. Re-run with a smaller batch:")
             print(f"    python bspline_kan_b0.py --seeds {args.seeds} --batch 256")
             torch.cuda.empty_cache()
             raise SystemExit(1)
         res["bspline_kan"].append(float(a_b))
         res["mlp_matched"].append(float(a_m))
         res["epoch_sec"].append(round((time.time() - t0) / 2, 1))
-        print(f"  seed {seed:>4d}: B-spline KAN {a_b:6.3f}% | 宽 MLP {a_m:6.3f}%"
-              f" ({res['epoch_sec'][-1]}s/头)", flush=True)
+        print(f"  seed {seed:>4d}: B-spline KAN {a_b:6.3f}% | wide MLP {a_m:6.3f}%"
+              f" ({res['epoch_sec'][-1]}s/head)", flush=True)
         with open(partial_path, "w", encoding="utf-8") as f:
             json.dump(res, f)
 
     b = np.array(res["bspline_kan"])
     m = np.array(res["mlp_matched"])
-    print("\n============== B-spline KAN 对照 (B0 / %s) ==========" % tag)
+    print("\n============== B-spline KAN control (B0 / %s) ==========" % tag)
     print(f"B-spline KAN ({n_params(bkan):,}): {b.mean():.3f}% ± {b.std(ddof=1):.3f}%  (n={len(b)})")
-    print(f"宽 MLP       ({n_params(mm):,}): {m.mean():.3f}% ± {m.std(ddof=1):.3f}%  (n={len(m)})")
-    print(f"配对差: {(b - m).mean():+.3f}%")
+    print(f"wide MLP     ({n_params(mm):,}): {m.mean():.3f}% +/- {m.std(ddof=1):.3f}%  (n={len(m)})")
+    print(f"paired diff: {(b - m).mean():+.3f}%")
     if len(b) >= 2:
         from scipy import stats
         t, p = stats.ttest_rel(b, m)
@@ -280,9 +287,8 @@ def main():
            "bspline_kan": b.tolist(), "mlp_matched": m.tolist()}
     with open(result_path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
-    print(f"结果已保存 {os.path.basename(result_path)}")
+    print(f"Saved {os.path.basename(result_path)}")
 
 
 if __name__ == "__main__":
     main()
-#（注：内容由AI生成）

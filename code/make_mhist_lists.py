@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""生成 MHIST 的 train/val 列表（官方划分，2,175 / 977；label: HP=0 SSA=1）。"""
+"""Build the MHIST train/val lists (official split, 2,175 / 977; label: HP=0, SSA=1)."""
 import csv, os
 BASE = os.environ.get(
     "KAN_BASE",

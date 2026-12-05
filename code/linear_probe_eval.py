@@ -239,4 +239,3 @@ if __name__ == "__main__":
     args = ap.parse_args()
     run(args.task, args.backbone, args.seeds, args.epochs, args.batch_size,
         args.dropout, args.select, args.seed_set, args.device, args.out)
-#（注：内容由AI生成）

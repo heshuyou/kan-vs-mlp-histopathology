@@ -66,6 +66,7 @@ table cell and a dot in the figure.
 | §4.1 probe ceilings | `linearprobe_*.json` (4 files) | `linear_probe_eval.py` |
 | §4.2 selection-slice leak check | `selection_split_result.json` | `selection_split_check.py` |
 | §5.2 support-set sweeps | `sweep_crc9_dinov2l_scale{0p5,1p0,2p0}.json`, `sweep_crc9_dinov2l_grid-{1p5_1p5,3p0_3p0}.json`, `sweep_crc9_phikon_scale{0p5,1p0,2p0}.json`, `rev_mhist_phikon2_scale{1,2,4}.json` | `rerun_protocol_fm.py --scale` / `--grid-range` |
+| Table S12 / §4.5 rescaling, second compressed source | `rev_mhist_b0_s{1,2,4}_n20.json`, `rev_mhist_b0_scale_summary.json` | `rerun_protocol_fm.py --scale {1,2,4}` on `mhist_feats_b0.npz`, then `rev_mhist_b0_scale_summary.py` |
 | §5.5 grouped split | `lc25000_group2_resnet50_n20.json`, `lc25000_group2_efficientnet_b0_n20.json`, `lc25000_group2_stats.json` | `build_group_split_final.py`, then `rerun_protocol.py --mode group3 --groupset group2` |
 | §5.5 earlier protocol (epoch chosen on the report slice) | `lc25000_threeway_resnet50_tail.json` | `rerun_protocol.py`, reference run |
 | §5.6 sample-size curve | `lc25000_learning_curve_resnet50.json` | `learning_curve.py` |

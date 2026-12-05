@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-数据审计（只读，不训练）：找出 LC25000 (jpg/) 与 CRC-VAL-HE-7K 的数据问题。
-检查项：
-  1. 各类图像数量、文件大小、图像尺寸分布
-  2. 精确重复（MD5 相同）—— 数据集内部 / 跨数据集 / train-val 泄漏
-  3. train_list.txt vs val_list.txt 是否存在同名或同哈希泄漏
-用法：conda activate gpt2 && python data_audit.py
+Data audit (read-only, no training): find data problems in LC25000 (jpg/) and CRC-VAL-HE-7K.
+Checks:
+    1. per-class image counts, file sizes and image-size distribution
+    2. exact duplicates (identical MD5) - within a dataset, across datasets, and train/val leakage
+    3. whether train_list.txt and val_list.txt share file names or hashes
+Usage: conda activate gpt2 && python data_audit.py
 """
 import os
 import hashlib
@@ -31,7 +31,7 @@ def md5(path):
 
 
 def scan(root, exts=('.jpeg', '.jpg', '.png', '.tif')):
-    """返回 {路径: md5}，仅文件名匹配 exts。"""
+    """Return {path: md5} for file names matching exts."""
     out = {}
     for p in glob.glob(os.path.join(root, "**", "*"), recursive=True):
         if os.path.isfile(p) and p.lower().endswith(exts):
@@ -51,16 +51,16 @@ def report_dups(name, paths):
         by_hash[h].append(p)
     dups = {h: v for h, v in by_hash.items() if len(v) > 1}
     n_dup_imgs = sum(len(v) - 1 for v in dups.values())
-    print(f"[{name}] 总 {len(paths)} 张，唯一哈希 {len(by_hash)}，重复组 {len(dups)}，多余重复图像 {n_dup_imgs}")
+    print(f"[{name}] {len(paths)} images, {len(by_hash)} unique hashes, {len(dups)} duplicate groups, {n_dup_imgs} surplus duplicates")
     return by_hash
 
 
 def main():
-    print("=== 1. 扫描 jpg/ (LC25000) ===")
+    print("=== 1. Scanning jpg/ (LC25000) ===")
     jpg_paths = fill(scan(JPG))
     jpg_hash = report_dups("LC25000", jpg_paths)
 
-    # LC25000 类别分布（按文件名前缀）
+    # LC25000 class distribution (by file-name prefix)
     prefix_cnt = Counter()
     for p in jpg_paths:
         name = os.path.basename(p).lower()
@@ -70,27 +70,27 @@ def main():
                 break
         else:
             prefix_cnt['OTHER'] += 1
-    print("   LC25000 前缀分布:", dict(prefix_cnt))
+    print("   LC25000 prefix distribution:", dict(prefix_cnt))
 
-    print("\n=== 2. 扫描 CRC-VAL-HE-7K ===")
+    print("\n=== 2. Scanning CRC-VAL-HE-7K ===")
     crc_paths = fill(scan(CRC))
     crc_hash = report_dups("CRC-VAL-HE-7K", crc_paths)
     for c in CRC_CLASSES:
         n = sum(1 for p in crc_paths if os.path.sep + c + os.path.sep in p)
         print(f"   {c}: {n}")
 
-    print("\n=== 3. 跨数据集重叠（LC25000 ∩ CRC-VAL-HE-7K，按 MD5）===")
+    print("\n=== 3. Cross-dataset overlap (LC25000 and CRC-VAL-HE-7K, by MD5) ===")
     jpg_hset = set(jpg_hash.keys())
     crc_hset = set(crc_hash.keys())
     overlap = jpg_hset & crc_hset
-    print(f"   精确重叠哈希数: {len(overlap)}")
+    print(f"   exactly overlapping hashes: {len(overlap)}")
     if overlap:
-        # 打印重叠图像在 LC25000 里的前缀分布
+        # Prefix distribution of the overlapping images within LC25000
         jp = defaultdict(list)
         for h in overlap:
             for p in jpg_hash[h]:
                 jp[os.path.basename(p)[:20]].append(p)
-        # 统计重叠的 LC25000 图像类别
+        # Class counts of the overlapping LC25000 images
         oc = Counter()
         for h in overlap:
             for p in jpg_hash[h]:
@@ -99,17 +99,17 @@ def main():
                     if name.startswith(pref):
                         oc[pref] += 1
                         break
-        print("   重叠的 LC25000 图像类别分布:", dict(oc))
-        # 重叠的 CRC 类别分布
+        print("   classes of the overlapping LC25000 images:", dict(oc))
+        # Class distribution of the overlapping CRC images
         cc = Counter()
         for h in overlap:
             for p in crc_hash[h]:
                 for c in CRC_CLASSES:
                     if os.path.sep + c + os.path.sep in p:
                         cc[c] += 1
-        print("   重叠的 CRC 类别分布:", dict(cc))
+        print("   classes of the overlapping CRC images:", dict(cc))
 
-    print("\n=== 4. train_list vs val_list 泄漏 ===")
+    print("\n=== 4. train_list vs val_list leakage ===")
     def load_list(fp):
         names = []
         with open(fp, encoding="utf-8") as f:
@@ -121,14 +121,14 @@ def main():
     tr = load_list(TRAIN_LIST)
     va = load_list(VAL_LIST)
     tr_set, va_set = set(tr), set(va)
-    print(f"   train {len(tr)} 行（去重 {len(tr_set)}），val {len(va)} 行（去重 {len(va_set)}）")
-    print(f"   train 与 val 路径交集（同名文件）: {len(tr_set & va_set)}")
-    # 按哈希查 train/val 是否共享内容
+    print(f"   train {len(tr)} lines ({len(tr_set)} unique), val {len(va)} lines ({len(va_set)} unique)")
+    print(f"   train/val path intersection (same file name): {len(tr_set & va_set)}")
+    # Check by hash whether train and val share content
     tr_h = {md5(os.path.join(BASE, p)) for p in tr_set if os.path.exists(os.path.join(BASE, p))}
     va_h = {md5(os.path.join(BASE, p)) for p in va_set if os.path.exists(os.path.join(BASE, p))}
-    print(f"   train 唯一哈希 {len(tr_h)}，val 唯一哈希 {len(va_h)}，哈希交集（内容泄漏）: {len(tr_h & va_h)}")
+    print(f"   train unique hashes {len(tr_h)}, val unique hashes {len(va_h)}, hash intersection (content leakage): {len(tr_h & va_h)}")
 
-    print("\n=== 5. 图像尺寸分布（抽样每类前 20 张）===")
+    print("\n=== 5. Image-size distribution (first 20 images per class) ===")
     dims = Counter()
     samples = []
     for p in list(jpg_paths)[:400]:
@@ -140,12 +140,12 @@ def main():
             with Image.open(p) as im:
                 dims[im.size] += 1
         except Exception as e:
-            print(f"   读取失败 {p}: {e}")
-    print("   尺寸分布:", dict(dims))
+            print(f"   failed to read {p}: {e}")
+    print("   size distribution:", dict(dims))
 
-    print("\n=== 6. 文件大小异常（0 字节或极小）===")
+    print("\n=== 6. Abnormal file sizes (0 bytes or tiny) ===")
     bad = [p for p in list(jpg_paths) + list(crc_paths) if os.path.getsize(p) < 1024]
-    print(f"   <1KB 的文件数: {len(bad)}")
+    print(f"   files under 1 KB: {len(bad)}")
     for p in bad[:20]:
         print("     ", p, os.path.getsize(p))
 

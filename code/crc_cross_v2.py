@@ -1,14 +1,17 @@
 # -*- coding: utf-8 -*-
-"""跨数据集实验 v2（应对编辑第 4 条）：
-  源域 LC25000 结肠（colon_aca=0 / colon_n=1），目标域 CRC-VAL-HE-7K 的 TUM(→0)/NORM(→1)。
-  三处改动：
-    1) 先验平衡：自然先验(TUM 1233 : NORM 741) 与平衡子采样(NORM 741 : TUM 741) 都报，headline 用平衡版；
-       每个种子重新抽 TUM 子集，避免固定子集带来的偶然性。
-    2) 指标换成阈值无关 + 类均衡：AUROC、平衡准确率、每类 recall、MCC，不再用 accuracy 当主指标。
-    3) 命名改为 decision-boundary stability，不再宣称 generalization。
-  六个 head 与主实验一致（probe/narrow/cheb/wide/bspline/wide_bs），参数量严格对齐。
+"""Cross-dataset experiment, v2 (addresses editor point 4):
+    Source: LC25000 colon (colon_aca=0 / colon_n=1). Target: TUM(->0)/NORM(->1) of CRC-VAL-HE-7K.
+    Three changes relative to v1:
+        1) prior balance: both the natural prior (TUM 1233 : NORM 741) and balanced subsampling
+           (NORM 741 : TUM 741) are reported, with the balanced version as the headline;
+              the TUM subset is redrawn per seed to avoid artefacts of one fixed subset.
+        2) metrics are threshold-free and class-balanced: AUROC, balanced accuracy, per-class
+           recall and MCC; accuracy is no longer the primary metric.
+        3) the framing is decision-boundary stability rather than generalization.
+    The six heads match the main experiment (probe/narrow/cheb/wide/bspline/wide_bs) and are
+    strictly parameter-matched.
 
-用法：
+Usage:
   python crc_cross_v2.py --src dinov2l --seeds 20 --out crossv2_dinov2l.json
   python crc_cross_v2.py --src resnet50 --legacy --seeds 20 --out crossv2_resnet50.json
 """
@@ -28,7 +31,7 @@ from rerun_protocol_fm import (build_cheb_head, build_bspline_head, ChebFast,
 from clean_lc25000_heads import build_mlp_head, build_mlp_matched, set_seed, n_params, DEVICE
 import rerun_protocol as rp
 
-TARGET_CLASSES = {"TUM": 8, "NORM": 6}      # crc9 npz 里的标签编号
+TARGET_CLASSES = {"TUM": 8, "NORM": 6}      # label ids inside the crc9 npz
 
 
 def _head_builders(d_in, n_cls=2):
@@ -68,7 +71,8 @@ def train_eval(head, Xtr, Ytr, Xte, Yte, epochs=15, bs=256):
 
 
 def metrics(P, Y):
-    """P: [N,2] 概率；Y: 0=TUM(阳性概念上按 NORM 为正类更自然，这里正类取 index 1 = NORM)。"""
+    """P: [N,2] probabilities; Y: 0=TUM. NORM is taken as the positive class because the positive
+    concept is more natural as "normal vs tumour"; index 1 therefore equals NORM."""
     from sklearn.metrics import roc_auc_score, matthews_corrcoef
     pred = P.argmax(1)
     acc = float((pred == Y).mean())
@@ -86,35 +90,35 @@ def metrics(P, Y):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", required=True)
-    ap.add_argument("--legacy", action="store_true", help="用 colon_gen_feats.npz（仅 ResNet50，旧缓存）")
+    ap.add_argument("--legacy", action="store_true", help="use colon_gen_feats.npz (ResNet50 only, legacy cache)")
     ap.add_argument("--seeds", type=int, default=20)
     ap.add_argument("--epochs", type=int, default=15)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
-    # ---- 源域特征 ----
+    # ---- source-domain features ----
     if args.legacy:
         d = np.load(os.path.join(KAN, "colon_gen_feats.npz"))
         Xtr, Ytr = d["Xtr"].astype(np.float32), d["Ytr"].astype(np.int64)
         Xte_all, Yte_all = d["Xte"].astype(np.float32), d["Yte"].astype(np.int64)
         src_dim = Xtr.shape[1]
-        print(f"legacy: 源 {Xtr.shape} 目标 {Xte_all.shape}", flush=True)
+        print(f"legacy: source {Xtr.shape} target {Xte_all.shape}", flush=True)
     else:
         X, Y, tr_idx, rep_idx = load_feats(os.path.join(KAN, f"lc25000_feats_{args.src}.npz"),
                                           "train_clean.txt", "val_clean.txt")
-        keep = np.where((Y == 0) | (Y == 1))[0]           # 只用结肠两类
+        keep = np.where((Y == 0) | (Y == 1))[0]           # keep only the two colon classes
         src_all = np.array([i for i in np.concatenate([tr_idx, rep_idx]) if i in set(keep.tolist())])
         Xtr, Ytr = X[src_all], Y[src_all].astype(np.int64)
         src_dim = X.shape[1]
-        # ---- 目标域特征 ----
+        # ---- target-domain features ----
         z = np.load(os.path.join(KAN, f"crc9_feats_{args.src}.npz"), allow_pickle=True)
         Xt, Yt = z["X"].astype(np.float32), z["labels"].astype(np.int64)
         tn = np.isin(Yt, [TARGET_CLASSES["TUM"], TARGET_CLASSES["NORM"]])
         Xte_all = Xt[tn]
         Yte_all = np.where(Yt[tn] == TARGET_CLASSES["TUM"], 0, 1).astype(np.int64)
-        print(f"{args.src}: 源 {Xtr.shape} 目标 {Xte_all.shape}", flush=True)
+        print(f"{args.src}: source {Xtr.shape} target {Xte_all.shape}", flush=True)
 
-    assert src_dim == Xte_all.shape[1], f"维度不一致 {src_dim} vs {Xte_all.shape[1]}"
+    assert src_dim == Xte_all.shape[1], f"dimension mismatch {src_dim} vs {Xte_all.shape[1]}"
 
     builders = _head_builders(src_dim)
     heads = list(builders)

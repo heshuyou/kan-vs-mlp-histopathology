@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-清洗后错误分析：用缓存的 ResNet50 特征训 KAN 头（seed 42），
-在 val_clean 上出混淆矩阵 + 错分模式（验证「错误集中在肺鳞癌↔肺腺癌」是否复现）。
+Error analysis on the cleaned data: train a KAN head on cached ResNet50 features (seed 42)
+and produce a confusion matrix plus error patterns on val_clean (does "errors concentrate
+between lung squamous and lung adenocarcinoma" replicate?).
 
-用法：conda activate gpt2 && python error_analysis_clean.py
+Usage: conda activate gpt2 && python error_analysis_clean.py
 """
 import os
 import json
@@ -18,7 +19,8 @@ from baselines import KANBlock, KANLayer
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FEATS = os.path.join(BASE, "KAN", "lc25000_feats_resnet50.npz")
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-CLASS_ZH = ["结肠腺癌", "结肠良性", "肺腺癌", "肺良性", "肺鳞癌"]
+CLASS_NAMES = ["colon adenocarcinoma", "colon benign", "lung adenocarcinoma",
+               "lung benign", "lung squamous cell carcinoma"]
 
 
 def build_kan_head(d_in, n_cls=5):
@@ -81,39 +83,39 @@ def main():
     preds, tgts = train(build_kan_head(Xtr.shape[1]), Xtr, Ytr, Xva, Yva)
     n = len(tgts)
     acc = (preds == tgts).mean() * 100
-    print(f"\nKAN 头 (seed 42) 测试准确率: {acc:.2f}% | 错分 {int((preds != tgts).sum())}/{n}")
+    print(f"\nKAN head (seed 42) test accuracy: {acc:.2f}% | {int((preds != tgts).sum())}/{n} misclassified")
 
-    # 混淆矩阵
+    # Confusion matrix
     cm = np.zeros((5, 5), dtype=int)
     for t, p in zip(tgts, preds):
         cm[t, p] += 1
-    print("\n混淆矩阵（行=真实，列=预测）：")
+    print("\nConfusion matrix (rows=true, columns=predicted):")
     header = "         " + "".join(f"{c:>8s}" for c in CLASS_ZH)
     print(header)
     for i in range(5):
         print(f"{CLASS_ZH[i]:>7s} " + "".join(f"{cm[i, j]:>8d}" for j in range(5)))
 
-    # 错分模式
-    print("\n错分模式（真实 → 预测）：")
+    # Error patterns
+    print("\nError patterns (true -> predicted):")
     err = {}
     for t, p in zip(tgts, preds):
         if t != p:
             key = f"{CLASS_ZH[t]}→{CLASS_ZH[p]}"
             err[key] = err.get(key, 0) + 1
     for k, v in sorted(err.items(), key=lambda x: -x[1]):
-        print(f"  {k}: {v} 例")
+        print(f"  {k}: {v} cases")
 
-    # 各类别错误数
-    print("\n各类别错分数：")
+    # Errors per class
+    print("\nErrors per class:")
     for c in range(5):
         n_c = int((tgts == c).sum())
         e_c = int(((tgts == c) & (preds != c)).sum())
-        print(f"  {CLASS_ZH[c]}: {e_c}/{n_c} (错误率 {e_c/n_c*100:.2f}%)")
+        print(f"  {CLASS_NAMES[c]}: {e_c}/{n_c} (error rate {e_c/n_c*100:.2f}%)")
 
     out = {"acc": acc, "confusion_matrix": cm.tolist(), "errors": err}
     with open(os.path.join(BASE, "KAN", "error_analysis_clean.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
-    print("\n结果已保存 error_analysis_clean.json")
+    print("\nSaved error_analysis_clean.json")
 
 
 if __name__ == "__main__":

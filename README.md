@@ -3,6 +3,18 @@
 Code, split lists and result files for the manuscript of the same name
 (manuscript prepared for *PeerJ Computer Science*).
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24301467.svg)](https://doi.org/10.5281/zenodo.24616278)
+Release **v1.1.1** (4 Dec 2026) | code MIT, lists and result files CC BY 4.0
+
+**Changes in v1.1.1** (released with the revised manuscript): every source comment,
+docstring, console message and stored result note is now in English; no earlier release
+contained non-English text in the code, the JSON notes or the class labels written by the
+error analysis. No numerical result, split list or protocol parameter changed in this
+release, so every number in v1.1.0 remains valid; only the wording of comments, printed
+messages and the `note_runs` field of the cached result files was translated, and
+`CHECKSUMS.sha256` was regenerated accordingly.
+Archived at Zenodo: v1.1.0 is [10.5281/zenodo.24616278](https://doi.org/10.5281/zenodo.24616278); all versions [10.5281/zenodo.24301467](https://doi.org/10.5281/zenodo.24301467)
+
 The study asks one question: when a KAN head is given the same parameter budget as the
 MLP it is compared with, does it still win on histopathology patch classification? The
 repository contains everything needed to (i) recompute every statistic in the paper from
@@ -19,6 +31,8 @@ recompute from those vectors, so a reader can re-derive any cell in the paper.
 ```
 .
 ├── README.md
+├── LICENSE                    # MIT (code); result files and lists are CC BY 4.0
+├── CITATION.cff               # machine-readable citation, DOI of this release
 ├── requirements.txt
 ├── CHECKSUMS.sha256          # sha256 of every file in the release
 ├── md5_lc25000.csv           # the 23,720-patch de-duplicated LC25000 inventory
@@ -115,6 +129,7 @@ All commands below are meant to be run **from `code/`**.
 cd code
 
 python rev_stats.py            # Table 3 (24 cells, CIs, TOST, MDD, Holm) + rev_cells.csv
+python rev_mhist_b0_scale_summary.py   # Table S12 (rescaling, second compressed source)
 python summarize_reruns.py     # optional: markdown digest of every result file
 
 cd figures
@@ -157,12 +172,13 @@ from the JSON in `code/` (checked for all five figures: the CSV hashes match, an
 | Table 14 — BreaKHis 200x, five folds              | `bk_audit.py --src <src> --mag-tr 200`                                                                                                          | `bk200_<src>.json`                                                                                                                                                   |
 | Table 15 — strict variant (patient 13412 removed) | `bk_audit.py --src <src> --strict`                                                                                                              | `bk200s_<src>.json`                                                                                                                                                  |
 | Table 16 — 200x -> 100x / 400x transfer           | `bk_audit.py --src <src> --mag-te 100` / `--mag-te 400`                                                                                         | `bkx200_{100,400}_<src>.json`                                                                                                                                        |
-| Fig. 1 — gain ladder                              | `figures/make_fig1.py`                                                                                                                          | reads Tables 1, 2, 5, 7, 14-16 files                                                                                                                                 |
-| Fig. 2 — margin vs seed spread                    | `figures/make_fig2.py`                                                                                                                          | same set                                                                                                                                                             |
-| Fig. 3 — decision point                           | `figures/make_fig3_decision_point.py`                                                                                                           | `rev_thresh_source.json`, `diag4_<src>.json`                                                                                                                         |
-| Fig. 4 — capacity curve                           | `figures/make_fig4_capacity.py`                                                                                                                 | `threeway_sweep_result.json`, `threeway_ablation_result.json`                                                                                                        |
-| Fig. 5 — error structure                          | `figures/make_fig5.py`                                                                                                                          | `threeway_error_result.json`                                                                                                                                         |
+| Fig. 1 — gain ladder                              | `code/figures/make_fig1.py`                                                                                                                     | reads Tables 1, 2, 5, 7, 14-16 files                                                                                                                                 |
+| Fig. 2 — margin vs seed spread                    | `code/figures/make_fig2.py`                                                                                                                     | same set                                                                                                                                                             |
+| Fig. 3 — decision point                           | `code/figures/make_fig3_decision_point.py`                                                                                                      | `rev_thresh_source.json`, `diag4_<src>.json`                                                                                                                         |
+| Fig. 4 — capacity curve                           | `code/figures/make_fig4_capacity.py`                                                                                                            | `threeway_sweep_result.json`, `threeway_ablation_result.json`                                                                                                        |
+| Fig. 5 — error structure                          | `code/figures/make_fig5.py`                                                                                                                     | `threeway_error_result.json`                                                                                                                                         |
 | §5.2 support-set sweeps                           | `rerun_protocol_fm.py --scale` / `--grid-range`                                                                                                 | `sweep_crc9_<src>_*.json`, `rev_mhist_phikon2_scale{1,2,4}.json`                                                                                                     |
+| Table S12 — rescaling, second compressed source   | `rerun_protocol_fm.py --scale {1,2,4}` on `mhist_feats_b0.npz`; `rev_mhist_b0_scale_summary.py`                                                  | `rev_mhist_b0_s{1,2,4}_n20.json`, `rev_mhist_b0_scale_summary.json`                                                                                                 |
 | §5.5 grouped split                                | `build_group_split_final.py`; `rerun_protocol.py --mode group3 --groupset group2`                                                               | `lc25000_group2_*_n20.json`, `lc25000_group2_stats.json`                                                                                                             |
 | §4.1 probe ceilings                               | `linear_probe_eval.py`                                                                                                                          | `linearprobe_*.json`                                                                                                                                                 |
 | §4.2 selection-slice leak check                   | `selection_split_check.py`                                                                                                                      | `selection_split_result.json`                                                                                                                                        |
@@ -287,9 +303,10 @@ this material, please cite the manuscript:
 
 ```bibtex
 @article{kanheads2026,
-  title  = {Do KAN Heads Outperform MLP Heads in Histopathology? A Parameter-Aligned Audit},
-  author = {He, Shuyou and others},
-  journal = {PeerJ Computer Science (under review)},
-  year   = {2026}
+  title   = {Do KAN Heads Outperform MLP Heads in Histopathology? A Parameter-Aligned Audit},
+  author  = {He, Shuyou and Zhang, Dongqing and Jia, Ning and Wen, Shuang},
+  journal = {PeerJ Computer Science},
+  year    = {2026},
+  note    = {Under review; code and results: \url{https://doi.org/10.5281/zenodo.24616278}}
 }
 ```

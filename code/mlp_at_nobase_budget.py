@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-把 MLP 重训到"无 base weight B-spline 头"的参数量（2,180,800），
-使 CRITICAL-1 的对照成为严格的参数对齐比较。
+Retrain the MLP to the parameter count of the no-base-weight B-spline head (2,180,800)
+so that the CRITICAL-1 comparison becomes strictly parameter-matched.
 
-协议与表 4 上块一致：batch 512、15 epoch、余弦退火、label smoothing 0.1、
-按验证 acc 选轮次、前 20 个种子。
-结果写 mlp_at_nobase_budget_result.json。
+Protocol as in the upper block of Table 4: batch 512, 15 epochs, cosine annealing, label
+smoothing 0.1,
+epoch chosen by validation acc, the first 20 seeds.
+Results go to mlp_at_nobase_budget_result.json.
 """
 import os, json
 import numpy as np
@@ -24,7 +25,7 @@ def main():
     dim = Xtr.shape[1]
     mlp, H = bke.build_mlp_matched(dim, TARGET)
     p = bke.n_params(mlp)
-    print(f"目标 {TARGET:,} | 实际 H={H} 参数量 {p:,} | 差 {p - TARGET:+,}")
+    print(f"target {TARGET:,} | actual H={H} params {p:,} | diff {p - TARGET:+,}")
 
     accs = []
     for seed in bke.DEFAULT_SEEDS:
@@ -40,9 +41,9 @@ def main():
         nb = np.array(json.load(f)["nobase"])
     diff = nb - m
     t, pv = stats.ttest_rel(nb, m)
-    print(f"\n无basew B-spline {nb.mean():.3f}±{nb.std(ddof=1):.3f} (2,180,800)")
-    print(f"严格对齐 MLP(H={H}) {m.mean():.3f}±{m.std(ddof=1):.3f} ({p:,})")
-    print(f"配对差 {diff.mean():+.3f} pp | t={t:.2f} p={pv:.4g}")
+    print(f"\nno-basew B-spline {nb.mean():.3f}+/-{nb.std(ddof=1):.3f} (2,180,800)")
+    print(f"strictly matched MLP (H={H}) {m.mean():.3f}+/-{m.std(ddof=1):.3f} ({p:,})")
+    print(f"paired diff {diff.mean():+.3f} pp | t={t:.2f} p={pv:.4g}")
 
     out = {"H": H, "mlp_params": p, "target_params": TARGET,
            "seeds": bke.DEFAULT_SEEDS, "mlp_acc": accs,
@@ -52,7 +53,7 @@ def main():
     with open(os.path.join(BASE, "KAN", "mlp_at_nobase_budget_result.json"), "w",
               encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
-    print("已保存 mlp_at_nobase_budget_result.json")
+    print("Saved mlp_at_nobase_budget_result.json")
 
 
 if __name__ == "__main__":

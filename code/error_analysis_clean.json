@@ -38,9 +38,9 @@
     ]
   ],
   "errors": {
-    "结肠良性→结肠腺癌": 3,
-    "肺腺癌→肺鳞癌": 11,
-    "肺良性→肺腺癌": 3,
-    "肺鳞癌→肺腺癌": 20
+    "colon benign -> colon adenocarcinoma": 3,
+    "lung adenocarcinoma -> lung squamous cell carcinoma": 11,
+    "lung benign -> lung adenocarcinoma": 3,
+    "lung squamous cell carcinoma -> lung adenocarcinoma": 20
   }
 }

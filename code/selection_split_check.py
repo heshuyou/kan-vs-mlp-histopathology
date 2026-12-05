@@ -1,43 +1,46 @@
 # -*- coding: utf-8 -*-
 """
-CRITICAL-2 补跑：把"选轮次用的划分"和"报结果的划分"拆开。
+CRITICAL-2 follow-up: separate the split used to choose the epoch from the split used to
+report results.
 
-问题
+Problem
 ----
-现在所有脚本（clean_lc25000_heads、crc_9class_heads、bspline_kan_experiment、
-bspline_kan_extra、linear_probe_eval）都是同一个模式：
+All current scripts (clean_lc25000_heads, crc_9class_heads, bspline_kan_experiment,
+bspline_kan_extra, linear_probe_eval) follow the same pattern:
 
         for epoch in 1..15:
-            acc = evaluate(head, Xva, Yva)        # 在验证集上评估
-            if acc > best: best_state = snapshot  # 用验证集选轮次
-        return evaluate(head, Xva, Yva)           # 又用同一份验证集报结果
+            acc = evaluate(head, Xva, Yva)        # evaluate on the validation set
+            if acc > best: best_state = snapshot  # pick the epoch on the validation set
+        return evaluate(head, Xva, Yva)           # report on the very same validation set
 
-也就是说报出来的数字是"15 个 epoch 里在这份验证集上最好的那一次"，
-相对独立测试集的故事是乐观的。审稿人第一轮就会问这个。
+The reported number is therefore the best of 15 epochs on that same validation set, which
+makes the story relative to an independent test set optimistic. Reviewers ask this at once.
 
-本脚本的做法
+What this script does
 -----------
-从训练集里再切出 10%（按类分层、固定不随种子变化）当 selection set：
+Carve a further 10% out of the training set (class-stratified, fixed across seeds) as a
+selection set:
 
-    train(81%) / selection(9%) / validation(10% 之外的报告集)
+        train (81%) / selection (9%) / validation (the remaining 10%, the reporting set)
 
-* 训练用 train；
-* 选轮次用 selection（模型没见过报告集）；
-* 只在最后评估一次 validation，报这个数。
+  * train on train;
+  * choose the epoch on selection (the model never sees the reporting set);
+  * evaluate validation once at the end and report that number.
 
-三个关键对比各跑一遍：
+Each of the three key comparisons is run:
 
-    (a) LC25000  Chebyshev KAN vs H=528 宽 MLP     batch 512, select acc
-    (b) CRC 9 类  Chebyshev KAN vs H=528 宽 MLP     batch 256, select macro-F1
-    (c) LC25000  B-spline KAN vs H=708 宽 MLP       batch 512, select acc
+        (a) LC25000  Chebyshev KAN vs H=528 wide MLP   batch 512, select acc
+        (b) CRC 9-class  Chebyshev KAN vs H=528 wide MLP   batch 256, select macro-F1
+        (c) LC25000  B-spline KAN vs H=708 wide MLP   batch 512, select acc
 
-然后把 Δ 与稿件里现有的 Δ 对照：如果排序和显著性不变，只需在 Methods
-加一句"在独立的 selection split 上复核，结论不变"，CRITICAL-2 即消。
+The deltas are then compared with those in the manuscript: if the ordering and significance
+are unchanged, one sentence in the Methods ("rechecked on an independent selection split;
+conclusions unchanged") resolves CRITICAL-2.
 
-用法（在 KAN 目录下，需要 GPU）
+Usage (from the KAN directory; a GPU is needed)
     conda activate gpt2
     python selection_split_check.py --seeds 10
-    python selection_split_check.py --seeds 10 --only a     # 只跑 (a)
+        python selection_split_check.py --seeds 10 --only a     # run (a) only
 """
 import os
 import json
@@ -86,7 +89,7 @@ def evaluate(head, X, Y, n_cls, batch_size=512):
 
 
 def stratified_split(Xtr, Ytr, frac=0.10):
-    """按类分层切出 selection set；顺序固定，不随种子变化。"""
+    """Carve out a class-stratified selection set; the order is fixed and does not depend on the seed."""
     idx_sel, idx_tr = [], []
     for c in np.unique(Ytr):
         idx = np.where(Ytr == c)[0]
@@ -116,13 +119,13 @@ def train_with_selection(head, Xtr, Ytr, Xsel, Ysel, Xva, Yva, n_cls,
             crit(head(xb), yb).backward()
             opt.step()
         sched.step()
-        acc, f1 = evaluate(head, Xsel, Ysel, n_cls, batch_size=512)   # 只用 selection set
+        acc, f1 = evaluate(head, Xsel, Ysel, n_cls, batch_size=512)   # selection set only
         key = acc if select == "acc" else f1
         if key > best_key:
             best_key, best_epoch = key, ep
             best_state = {k: v.clone() for k, v in head.state_dict().items()}
     head.load_state_dict(best_state)
-    acc_va, f1_va = evaluate(head, Xva, Yva, n_cls, batch_size=512)     # 只评估一次
+    acc_va, f1_va = evaluate(head, Xva, Yva, n_cls, batch_size=512)     # evaluate exactly once
     return acc_va, f1_va, best_epoch
 
 
@@ -211,17 +214,17 @@ def main():
 
     for key in (["a", "b", "c"] if args.only == "all" else [args.only]):
         if key in res:
-            print(f"[{key}] 已有结果，跳过（--force 可重跑）")
+            print(f"[{key}] results already exist, skipping (use --force to re-run)")
             continue
         res[key] = run_one(key, CONFIGS[key], seeds)
         with open(out_path, "w", encoding="utf-8") as f:
             json.dump(res, f, ensure_ascii=False, indent=2)
 
-    print("\n============ 与稿件现有 Δ 对照（旧口径：选轮次=报告集）============")
-    print("(a) LC25000 Cheb  vs H=528   稿件 Δ = -0.226 pp (p<1e-4)")
-    print("(b) CRC9    Cheb  vs H=528   稿件 Δ = -0.251 pp (p<1e-4)")
-    print("(c) LC25000 BSpl  vs H=708   稿件 Δ = +0.364 pp (p<1e-4)")
-    print(f"结果已保存 {os.path.basename(out_path)}")
+    print("\n============ Compare with the manuscript deltas (old convention: select on the reporting set) ============")
+    print("(a) LC25000 Cheb  vs H=528   manuscript delta = -0.226 pp (p<1e-4)")
+    print("(b) CRC9    Cheb  vs H=528   manuscript delta = -0.251 pp (p<1e-4)")
+    print("(c) LC25000 BSpl  vs H=708   manuscript delta = +0.364 pp (p<1e-4)")
+    print(f"Saved {os.path.basename(out_path)}")
 
 
 if __name__ == "__main__":

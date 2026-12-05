@@ -2397,21 +2397,21 @@
           "bacc": {
             "diff_runs": -1.6915678147627689,
             "p_runs": 0.015411268155214182,
-            "note_runs": "种子级配对，未做折聚类修正，仅作参考",
+            "note_runs": "seed-level pairing without fold-clustered correction; indicative only",
             "diff_folds": -1.6915678147627715,
             "p_folds_wilcoxon": 0.125
           },
           "auroc": {
             "diff_runs": -1.1265547334663295,
             "p_runs": 0.0004998814636265498,
-            "note_runs": "种子级配对，未做折聚类修正，仅作参考",
+            "note_runs": "seed-level pairing without fold-clustered correction; indicative only",
             "diff_folds": -1.1265547334663295,
             "p_folds_wilcoxon": 0.125
           },
           "acc": {
             "diff_runs": -4.066353952405134,
             "p_runs": 0.00010651147314765526,
-            "note_runs": "种子级配对，未做折聚类修正，仅作参考",
+            "note_runs": "seed-level pairing without fold-clustered correction; indicative only",
             "diff_folds": -4.066353952405128,
             "p_folds_wilcoxon": 0.0625
           }
@@ -2568,21 +2568,21 @@
           "bacc": {
             "diff_runs": 1.0077722793664834,
             "p_runs": 0.012281857147795705,
-            "note_runs": "种子级配对，未做折聚类修正，仅作参考",
+            "note_runs": "seed-level pairing without fold-clustered correction; indicative only",
             "diff_folds": 1.0077722793664805,
             "p_folds_wilcoxon": 0.1875
           },
           "auroc": {
             "diff_runs": 1.050947307083375,
             "p_runs": 0.008101869312968973,
-            "note_runs": "种子级配对，未做折聚类修正，仅作参考",
+            "note_runs": "seed-level pairing without fold-clustered correction; indicative only",
             "diff_folds": 1.0509473070833706,
             "p_folds_wilcoxon": 0.3125
           },
           "acc": {
             "diff_runs": 0.4513182680235282,
             "p_runs": 0.16695503302285075,
-            "note_runs": "种子级配对，未做折聚类修正，仅作参考",
+            "note_runs": "seed-level pairing without fold-clustered correction; indicative only",
             "diff_folds": 0.4513182680235303,
             "p_folds_wilcoxon": 0.8125
           }
@@ -2889,21 +2889,21 @@
           "bacc": {
             "diff_runs": -1.2875028468940364,
             "p_runs": 0.07251557224144674,
-            "note_runs": "种子级配对，未做折聚类修正，仅作参考",
+            "note_runs": "seed-level pairing without fold-clustered correction; indicative only",
             "diff_folds": -1.2875028468940315,
             "p_folds_wilcoxon": 0.1875
           },
           "auroc": {
             "diff_runs": -0.9916354971999318,
             "p_runs": 0.0017071447100619106,
-            "note_runs": "种子级配对，未做折聚类修正，仅作参考",
+            "note_runs": "seed-level pairing without fold-clustered correction; indicative only",
             "diff_folds": -0.9916354971999312,
             "p_folds_wilcoxon": 0.125
           },
           "acc": {
             "diff_runs": -1.2875028468940386,
             "p_runs": 0.07251557224144665,
-            "note_runs": "种子级配对，未做折聚类修正，仅作参考",
+            "note_runs": "seed-level pairing without fold-clustered correction; indicative only",
             "diff_folds": -1.2875028468940344,
             "p_folds_wilcoxon": 0.1875
           }
@@ -3060,21 +3060,21 @@
           "bacc": {
             "diff_runs": 1.2403230443233462,
             "p_runs": 0.005523402634649934,
-            "note_runs": "种子级配对，未做折聚类修正，仅作参考",
+            "note_runs": "seed-level pairing without fold-clustered correction; indicative only",
             "diff_folds": 1.240323044323344,
             "p_folds_wilcoxon": 0.1875
           },
           "auroc": {
             "diff_runs": 1.139303318212096,
             "p_runs": 0.007474245888766694,
-            "note_runs": "种子级配对，未做折聚类修正，仅作参考",
+            "note_runs": "seed-level pairing without fold-clustered correction; indicative only",
             "diff_folds": 1.139303318212103,
             "p_folds_wilcoxon": 0.3125
           },
           "acc": {
             "diff_runs": 1.240323044323351,
             "p_runs": 0.005523402634649865,
-            "note_runs": "种子级配对，未做折聚类修正，仅作参考",
+            "note_runs": "seed-level pairing without fold-clustered correction; indicative only",
             "diff_folds": 1.2403230443233468,
             "p_folds_wilcoxon": 0.1875
           }

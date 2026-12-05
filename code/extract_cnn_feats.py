@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-"""ImageNet 预训练 CNN 的冻结特征（与论文协议一致：224、ImageNet 归一化、全局平均池化）。
-用于补齐 EfficientNet-B0 在九类 CRC-VAL-HE-7K 上的特征（论文只有它的 LC25000 特征）。
+"""Frozen features from ImageNet-pretrained CNNs (as in the paper: 224 px, ImageNet
+normalization, global average pooling).
+Used to complete the EfficientNet-B0 features for the nine-class CRC-VAL-HE-7K task (the
+paper only had its LC25000 features).
 
 python _extract_cnn_feats.py --backbone efficientnet_b0 --lists train_crc.txt val_crc.txt --out crc9_feats_b0
 """

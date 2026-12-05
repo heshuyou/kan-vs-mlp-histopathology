@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+message: "If you use this code or these results, please cite the manuscript and this release."
+title: "Do KAN Heads Outperform MLP Heads in Histopathology? A Parameter-Aligned Audit"
+version: 1.1.1
+doi: 10.5281/zenodo.24301467  # concept DOI of the record; resolves to the latest version
+url: https://github.com/heshuyou/kan-vs-mlp-histopathology
+repository-code: https://github.com/heshuyou/kan-vs-mlp-histopathology
+date-released: 2026-12-04
+license: MIT
+type: software
+authors:
+  - family-names: He
+    given-names: Shuyou
+    affiliation: "School of Applied Technology, Dalian Neusoft University of Information"
+  - family-names: Zhang
+    given-names: Dongqing
+    affiliation: "School of Applied Technology, Dalian Neusoft University of Information"
+  - family-names: Jia
+    given-names: Ning
+    affiliation: "School of Applied Technology, Dalian Neusoft University of Information"
+  - family-names: Wen
+    given-names: Shuang
+    affiliation: "Department of Pathology, Dalian Friendship Hospital"
+preferred-citation:
+  type: article
+  title: "Do KAN Heads Outperform MLP Heads in Histopathology? A Parameter-Aligned Audit"
+  authors:
+    - family-names: He
+      given-names: Shuyou
+    - family-names: Zhang
+      given-names: Dongqing
+    - family-names: Jia
+      given-names: Ning
+    - family-names: Wen
+      given-names: Shuang
+  year: 2026
+  journal: "PeerJ Computer Science (under review)"

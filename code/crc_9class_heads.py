@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-CRC-VAL-HE-7K 9 类独立重训（冻结 ResNet50，只训头）：
-  验证「KAN 无优势 + 更不稳定」在非饱和、更难的 9 类组织分类上是否成立。
-  三种头：KAN / MLP（同深度 128-64-32）/ MLP-matched（参数量≈KAN）。
-  固定划分 train_crc.txt / val_crc.txt，种子只影响头初始化与训练随机性。
-  指标：accuracy + macro-F1；配对 t 检验 + F 检验。特征缓存到 npy。
+Independent retraining on the nine-class CRC-VAL-HE-7K task (frozen ResNet50, heads only):
+    Tests whether "no KAN advantage, plus higher variance" also holds on the non-saturated,
+    harder nine-class tissue task.
+    Three heads: KAN / MLP (same depth, 128-64-32) / MLP-matched (parameter count ~ KAN).
+    The split is fixed (train_crc.txt / val_crc.txt); the seed only affects head initialization
+    and training randomness.
+    Metrics: accuracy + macro-F1, paired t-test and F-test. Features are cached to npy.
 
-用法：conda activate gpt2 && python crc_9class_heads.py --seeds 20
+Usage: conda activate gpt2 && python crc_9class_heads.py --seeds 20
 """
 import os
 import json
@@ -137,7 +139,7 @@ def train_head(head, Xtr, Ytr, Xva, Yva, epochs=15, batch_size=256):
             best_f1 = macro_f1
             best_state = {k: v.clone() for k, v in head.state_dict().items()}
     head.load_state_dict(best_state)
-    # 最终在 val 上算 acc + macro-F1
+    # Final acc + macro-F1 on val
     head.eval()
     preds, tgts = [], []
     with torch.no_grad():
@@ -170,7 +172,7 @@ def main():
 
     tr_paths, tr_labels = load_list(TRAIN_LIST)
     va_paths, va_labels = load_list(VAL_LIST)
-    print(f"CRC 9类: train {len(tr_paths)} | val {len(va_paths)}")
+    print(f"CRC 9-class: train {len(tr_paths)} | val {len(va_paths)}")
 
     transform = transforms.Compose([
         transforms.Resize((224, 224)), transforms.ToTensor(),
@@ -180,21 +182,21 @@ def main():
     if os.path.exists(CACHE):
         d = np.load(CACHE)
         Xtr, Xva, Ytr, Yva = d["Xtr"], d["Xva"], d["Ytr"], d["Yva"]
-        print("加载缓存特征")
+        print("Loading cached features")
     else:
-        print("提取冻结 ResNet50 特征（train）...")
+        print("Extracting frozen ResNet50 features (train) ...")
         Xtr = extract_features(tr_paths, transform)
-        print("提取冻结 ResNet50 特征（val）...")
+        print("Extracting frozen ResNet50 features (val) ...")
         Xva = extract_features(va_paths, transform)
         Ytr, Yva = tr_labels, va_labels
         np.savez(CACHE, Xtr=Xtr, Xva=Xva, Ytr=Ytr, Yva=Yva)
-        print(f"特征已缓存: {CACHE}")
+        print(f"Features cached: {CACHE}")
     print(f"train {Xtr.shape} | val {Xva.shape}")
 
     kan = build_kan_head(Xtr.shape[1])
     mlp = build_mlp_head(Xtr.shape[1])
     mlp_matched, H = build_mlp_matched(Xtr.shape[1], target=n_params(kan))
-    print(f"参数量：KAN {n_params(kan):,} | MLP {n_params(mlp):,} | MLP-matched(H={H}) {n_params(mlp_matched):,}")
+    print(f"Params: KAN {n_params(kan):,} | MLP {n_params(mlp):,} | MLP-matched (H={H}) {n_params(mlp_matched):,}")
 
     seeds = DEFAULT_SEEDS[:args.seeds]
     res = {"acc": {"kan": [], "mlp": [], "mlp_matched": []},
@@ -209,12 +211,12 @@ def main():
         print(f"  seed {seed:>4d}: acc KAN {res['acc']['kan'][-1]:6.3f}% | MLP {res['acc']['mlp'][-1]:6.3f}% | "
               f"MM {res['acc']['mlp_matched'][-1]:6.3f}%  ||  macro-F1 KAN {res['f1']['kan'][-1]:.4f} | "
               f"MLP {res['f1']['mlp'][-1]:.4f} | MM {res['f1']['mlp_matched'][-1]:.4f}", flush=True)
-        # 增量保存，防中断丢失
+        # Save incrementally so an interruption loses nothing
         with open(os.path.join(BASE, "KAN", "crc9_partial.json"), "w", encoding="utf-8") as f:
             json.dump(res, f)
 
     from scipy import stats
-    print("\n================ 汇总 ================")
+    print("\n================ Summary ================")
     for key in ("kan", "mlp", "mlp_matched"):
         a = np.array(res["acc"][key])
         f = np.array(res["f1"][key])
@@ -225,7 +227,7 @@ def main():
         t, p = stats.ttest_rel(kan_a, oth_a)
         F = max(kan_a.var(ddof=1), oth_a.var(ddof=1)) / min(kan_a.var(ddof=1), oth_a.var(ddof=1))
         p_f = 2 * (1 - stats.f.cdf(F, len(kan_a) - 1, len(oth_a) - 1))
-        print(f"KAN vs {other}: 配对差 {d.mean():+.3f}% | t={t:.3f} p={p:.4f} | F={F:.2f} p={p_f:.4f}")
+        print(f"KAN vs {other}: paired diff {d.mean():+.3f}% | t={t:.3f} p={p:.4f} | F={F:.2f} p={p_f:.4f}")
 
     out = {"seeds": len(seeds), "params": {"kan": n_params(kan), "mlp": n_params(mlp),
                                            "mlp_matched": n_params(mlp_matched), "H": H},
@@ -233,7 +235,7 @@ def main():
            "f1": {k: np.asarray(v).tolist() for k, v in res["f1"].items()}}
     with open(os.path.join(BASE, "KAN", "crc9_result.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
-    print("结果已保存 crc9_result.json")
+    print("Saved crc9_result.json")
 
 
 if __name__ == "__main__":

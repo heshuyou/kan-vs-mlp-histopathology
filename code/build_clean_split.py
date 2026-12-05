@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-数据清洗（只读原图，产出新划分文件，不删除任何原图）：
-  1. LC25000 (jpg/)：MD5 精确去重（1280 张冗余），保留每哈希一张；
-     按 5 类前缀分层 80/20 划分，哈希保证 train/val 零内容泄漏。
-  2. CRC-VAL-HE-7K：9 类分层 80/20 划分（本身 0 重复）。
-产出：train_clean.txt / val_clean.txt / train_crc.txt / val_crc.txt（路径 + 标签）
-用法：conda activate gpt2 && python build_clean_split.py
+Data cleaning (images are only read; new split files are written and nothing is deleted):
+  1. LC25000 (jpg/): exact MD5 deduplication (1,280 redundant images), one image per hash kept;
+        a stratified 80/20 split by the five class prefixes; hashing guarantees zero train/val leakage.
+  2. CRC-VAL-HE-7K: stratified 80/20 split over the nine classes (no duplicates to begin with).
+Outputs: train_clean.txt / val_clean.txt / train_crc.txt / val_crc.txt (path + label).
+Usage: conda activate gpt2 && python build_clean_split.py
 """
 import os
 import hashlib
@@ -18,9 +18,10 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JPG = os.path.join(BASE, "jpg")
 CRC = os.path.join(BASE, "CRC-VAL-HE-7K")
 
-# LC25000 前缀 → 标签（0=结肠腺癌 1=结肠良性 2=肺腺癌 3=肺良性 4=肺鳞癌）
+# LC25000 prefix -> label (0=colon adenocarcinoma 1=colon benign 2=lung adenocarcinoma
+# 3=lung benign 4=lung squamous cell carcinoma)
 LC_PREFIX = [("colon_aca", 0), ("colonn", 1), ("lungaca", 2), ("lungn", 3), ("lungscc", 4)]
-# CRC-VAL-HE-7K 类别 → 标签
+# CRC-VAL-HE-7K class -> label
 CRC_CLASSES = ["ADI", "BACK", "DEB", "LYM", "MUC", "MUS", "NORM", "STR", "TUM"]
 
 SEED = 42
@@ -40,11 +41,11 @@ def lc_label(path):
     for pref, lab in LC_PREFIX:
         if name.startswith(pref):
             return lab
-    raise ValueError(f"未知前缀: {name}")
+    raise ValueError(f"Unknown prefix: {name}")
 
 
 def write_list(path, pairs):
-    """pairs: [(相对路径, 标签)]，相对 BASE。"""
+    """pairs: [(relative path, label)], relative to BASE."""
     with open(path, "w", encoding="utf-8") as f:
         for rel, lab in pairs:
             f.write(f"{rel} {lab}\n")
@@ -58,19 +59,19 @@ def verify_no_leak(tr_pairs, va_pairs):
 
 def main():
     # ---------- LC25000 ----------
-    print("=== LC25000 去重 ===")
+    print("=== LC25000 deduplication ===")
     all_p = sorted(glob.glob(os.path.join(JPG, "*.jpeg")))
     by_hash = defaultdict(list)
     for p in all_p:
         by_hash[md5(p)].append(p)
     n_raw = len(all_p)
     n_unique = len(by_hash)
-    print(f"原始 {n_raw} 张，唯一哈希 {n_unique} 张，冗余 {n_raw - n_unique} 张")
+    print(f"{n_raw} original images, {n_unique} unique hashes, {n_raw - n_unique} redundant")
 
-    # 每个哈希保留一张（排序取第一个，确定性）
+    # Keep one image per hash (the first after sorting, deterministic)
     unique = [sorted(v)[0] for v in by_hash.values()]
 
-    # 分层 80/20
+    # Stratified 80/20
     rng = np.random.default_rng(SEED)
     by_class = defaultdict(list)
     for p in unique:
@@ -84,19 +85,19 @@ def main():
             tr_pairs.append((os.path.relpath(p, BASE).replace("\\", "/"), lab))
         for p in ps[:n_va]:
             va_pairs.append((os.path.relpath(p, BASE).replace("\\", "/"), lab))
-        print(f"  类别 {lab}: {len(ps)} 张 → train {len(ps)-n_va} / val {n_va}")
+        print(f"  class {lab}: {len(ps)} images -> train {len(ps)-n_va} / val {n_va}")
 
     leak = verify_no_leak(tr_pairs, va_pairs)
-    assert leak == 0, f"仍存在泄漏 {leak} 张！"
+    assert leak == 0, f"{leak} leaked images remain!"
     tr_path = os.path.join(BASE, "train_clean.txt")
     va_path = os.path.join(BASE, "val_clean.txt")
     write_list(tr_path, tr_pairs)
     write_list(va_path, va_pairs)
-    print(f"LC25000 清洗后：train {len(tr_pairs)} / val {len(va_pairs)}，泄漏 {leak}（应 0）")
-    print(f"  写出 {os.path.basename(tr_path)} / {os.path.basename(va_path)}")
+    print(f"LC25000 after cleaning: train {len(tr_pairs)} / val {len(va_pairs)}, leakage {leak} (expected 0)")
+    print(f"  wrote {os.path.basename(tr_path)} / {os.path.basename(va_path)}")
 
     # ---------- CRC-VAL-HE-7K ----------
-    print("\n=== CRC-VAL-HE-7K 分层划分 ===")
+    print("\n=== CRC-VAL-HE-7K stratified split ===")
     crc_tr, crc_va = [], []
     for lab, cls in enumerate(CRC_CLASSES):
         d = os.path.join(CRC, cls)
@@ -107,13 +108,13 @@ def main():
             crc_tr.append((os.path.relpath(p, BASE).replace("\\", "/"), lab))
         for p in ps[:n_va]:
             crc_va.append((os.path.relpath(p, BASE).replace("\\", "/"), lab))
-        print(f"  {cls}: {len(ps)} 张 → train {len(ps)-n_va} / val {n_va}")
+        print(f"  {cls}: {len(ps)} images -> train {len(ps)-n_va} / val {n_va}")
     tr_crc = os.path.join(BASE, "train_crc.txt")
     va_crc = os.path.join(BASE, "val_crc.txt")
     write_list(tr_crc, crc_tr)
     write_list(va_crc, crc_va)
-    print(f"CRC 划分：train {len(crc_tr)} / val {len(crc_va)}")
-    print(f"  写出 {os.path.basename(tr_crc)} / {os.path.basename(va_crc)}")
+    print(f"CRC split: train {len(crc_tr)} / val {len(crc_va)}")
+    print(f"  wrote {os.path.basename(tr_crc)} / {os.path.basename(va_crc)}")
 
 
 if __name__ == "__main__":

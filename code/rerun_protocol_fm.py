@@ -1,14 +1,17 @@
 # -*- coding: utf-8 -*-
 """
-在"任意特征源"的缓存特征上跑参数对齐审计（同一三路协议，与 rerun_protocol.py 一致）。
+Run the parameter-matching audit on cached features from an arbitrary feature source (the
+same three-way protocol as rerun_protocol.py).
 
-与 rerun_protocol.py 的差别：
-  * 特征来自 lc25000_feats_<src>.npz（extract_hf_feats.py 产出，键为 X/labels/paths），
-    按 train_clean.txt / val_clean.txt 的路径成员关系切分；
-  * 支持 --scale 与 --grid-range，用于支撑集因子实验（两者都作用在 KAN 的支撑集上，
-    而 MLP 作为对照必须经历同一 --scale，否则不是同一输入）。
+Differences from rerun_protocol.py:
+    * features come from lc25000_feats_<src>.npz (produced by extract_hf_feats.py, keys
+      X/labels/paths)
+        and are split by path membership in train_clean.txt / val_clean.txt;
+    * --scale and --grid-range support the support-set factor experiment (both act on the KAN
+      support set,
+        and the MLP control must see the same --scale or the inputs are not identical).
 
-用法：
+Usage:
   python rerun_protocol_fm.py --feats lc25000_feats_phikon.npz --out featsrc_phikon.json --seeds 20
   python rerun_protocol_fm.py --feats lc25000_feats_phikon.npz --out support_scale1.5.json \
          --scale 1.5 --heads narrow,wide,cheb,bspline --seeds 20
@@ -28,9 +31,10 @@ import rerun_protocol as rp
 
 
 # ---------------------------------------------------------------------------
-# 与 baselines.KANLayer 数学等价、但用 einsum 的快速实现。
-# 原实现把系数 expand 成 [B, out, in, d+1]，在 2048 维输入上会膨胀到 8 亿元素，
-# 单种子需要 200 s；这里 basis[B,in,d+1] × coeff[out,in,d+1] 一次收缩即可。
+# Mathematically equivalent to baselines.KANLayer but faster, using einsum.
+# The original expands the coefficients to [B, out, in, d+1], which blows up to 800 million
+# elements at 2048-d input,
+# costing 200 s per seed; here basis[B,in,d+1] x coeff[out,in,d+1] is contracted in one step.
 # ---------------------------------------------------------------------------
 class ChebFast(nn.Module):
     def __init__(self, in_features, out_features, degree=5, dropout=0.1):
@@ -72,7 +76,7 @@ DEFAULT_SEEDS = rp.DEFAULT_SEEDS
 
 
 def _blk(i, o, g, s, gr, drop):
-    """BsplineKANBlock，但允许指定 grid_range（原实现固定 [-1,1]）。"""
+    """BsplineKANBlock with a configurable grid_range (the original fixed it to [-1,1])."""
     b = BsplineKANBlock(i, o, g, s, drop)
     b.kan = BsplineKANLayer(i, o, g, s, gr)
     return b
@@ -95,9 +99,9 @@ def norm_rel(p, root):
 
 
 def load_feats(npz, train_file, val_file):
-    """兼容两种缓存格式：
-      新格式（extract_hf_feats.py）: X / labels / paths
-      旧格式（clean_lc25000_heads.py）: Xtr / Ytr / Xva / Yva（顺序 = 两个列表文件的顺序）
+    """Accepts both cache formats:
+           new format (extract_hf_feats.py): X / labels / paths
+           legacy format (clean_lc25000_heads.py): Xtr / Ytr / Xva / Yva, ordered as the two list files
     """
     d = np.load(npz, allow_pickle=True)
     tr = set(r[0] for r in rp.read_list(train_file))
@@ -129,7 +133,7 @@ def main():
     ap.add_argument("--seed-start", type=int, default=0)
     ap.add_argument("--epochs", type=int, default=15)
     ap.add_argument("--batch", type=int, default=512)
-    ap.add_argument("--scale", type=float, default=1.0, help="全局可逆仿射缩放，KAN 与 MLP 同时施加")
+    ap.add_argument("--scale", type=float, default=1.0, help="global invertible affine scaling, applied to both KAN and MLP")
     ap.add_argument("--grid-range", nargs=2, type=float, default=[-1.0, 1.0])
     ap.add_argument("--grid-size", type=int, default=5)
     ap.add_argument("--order", type=int, default=3)
@@ -208,7 +212,7 @@ def main():
             b = np.array(res[ref]["acc"])
             t, p = stats.ttest_rel(a, b)
             vb = float(b.var(ddof=1))
-            if vb == 0:                     # 参考 head 在饱和任务上零方差（例如 100.000 全中）
+            if vb == 0:                     # the reference head has zero variance on a saturated task (e.g. 100.000 on every seed)
                 f, pf = None, None
                 s.update({"F_vs_wide": f, "p_F": pf, "note_F": "wide_sd_zero"})
             else:

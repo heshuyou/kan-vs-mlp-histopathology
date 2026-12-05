@@ -1,25 +1,28 @@
 # -*- coding: utf-8 -*-
 """
-补跑 B-spline KAN 在 CRC 九类 与 跨域 两个设置上的对照（补 Fig.3 缺口）。
-复用缓存特征，带断点续跑。
+Additional B-spline KAN controls for the 9-class CRC task and the cross-domain setting
+(fills the gap in Fig. 3).
+Reuses cached features and supports checkpointed resumption.
 
-2026-11-11 修订（原版备份在 _patch_backup_20261111/bspline_kan_extra.py）：
+Revised 2026-11-11 (the original is archived in _patch_backup_20261111/bspline_kan_extra.py):
 
-  1) 两个头强制使用同一个 batch size（默认 256）。
-     原版让 B-spline 头用 256、匹配 MLP 用 512，同一比较内混了两个 batch，
-     与稿件"同一数据集内所有头使用同一 batch size"的表述冲突，
-     使 +0.34 pp / -0.63 pp 无法归因于变量本身。
+  1) both heads are forced to the same batch size (default 256).
+     The original gave the B-spline head 256 and the matched MLP 512, mixing two batches
+     inside one comparison, contradicting the paper's statement that all heads in a dataset use
+     the same batch size, which makes +0.34 pp / -0.63 pp uninterpretable.
 
-  2) 九类任务改为按 validation macro-F1 选最优轮次（原版按 accuracy）。
-     与 crc_9class_heads.py、以及稿件 Methods 里的选择口径一致。
-     跨域设置不早停（避免测试集泄漏），该参数对它无效。
+  2) the 9-class task now selects the best epoch by validation macro-F1 (the original used
+     accuracy).
+     This matches crc_9class_heads.py and the selection rule in the paper's Methods.
+     The cross-domain setting does not early-stop (to avoid test-set leakage), so the flag is inert there.
 
-  3) 逐种子记录 macro-F1（原版只记 accuracy），用于补 Table 2 的 F1 列。
+  3) macro-F1 is recorded per seed (the original stored accuracy only) to fill the F1 column
+     of Table 2.
 
-  4) 结果另存为 bspline_extra_result_b{batch}.json，不覆盖旧结果；
-     断点文件同样按 batch 分开。
+  4) results go to bspline_extra_result_b{batch}.json, leaving the old results untouched;
+     Checkpoints are likewise kept separate per batch size.
 
-用法（在 KAN 目录下）：
+Usage (from the KAN directory):
     conda activate gpt2
     python bspline_kan_extra.py --seeds 20 --batch 256
     python bspline_kan_extra.py --batch 256 --only cross --cross-seeds 10
@@ -41,7 +44,7 @@ CROSS_FEATS = os.path.join(BASE, "KAN", "colon_gen_feats.npz")
 
 
 def macro_f1(y_true, y_pred, n_cls):
-    """宏平均 F1（每类 F1 等权），与 sklearn average='macro' 同定义。"""
+    """Macro-averaged F1 (equal weight per class), the same definition as sklearn average='macro'."""
     cm = np.zeros((n_cls, n_cls), dtype=np.int64)
     for t, p in zip(np.asarray(y_true), np.asarray(y_pred)):
         cm[int(t), int(p)] += 1
@@ -73,9 +76,9 @@ def evaluate(head, X, Y, n_cls, batch_size=512):
 
 def train_model(head, Xtr, Ytr, Xev, Yev, n_cls, epochs=15, batch_size=256,
                 select="acc", early_stop=True):
-    """训练一个头，返回 (accuracy, macro_f1)。
+    """Train one head and return (accuracy, macro_f1).
 
-    select：'acc' 或 'f1'，决定早停挑轮次用哪个指标（early_stop=False 时无效）。
+    select: 'acc' or 'f1', the metric used to pick the epoch (ignored when early_stop=False).
     """
     head = head.to(DEVICE)
     tr_dl = DataLoader(TensorDataset(torch.from_numpy(Xtr), torch.from_numpy(Ytr)),
@@ -162,11 +165,11 @@ def run_setting(name, feats_path, n_cls, xev_key, yev_key, seeds, batch,
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--seeds", type=int, default=20, help="九类任务种子数（稿件用 20）")
-    ap.add_argument("--cross-seeds", type=int, default=10, help="跨域任务种子数（稿件用 10）")
-    ap.add_argument("--batch", type=int, default=256, help="两个头统一使用的 batch size")
+    ap.add_argument("--seeds", type=int, default=20, help="seeds for the 9-class task (20 in the paper)")
+    ap.add_argument("--cross-seeds", type=int, default=10, help="seeds for the cross-domain task (10 in the paper)")
+    ap.add_argument("--batch", type=int, default=256, help="batch size shared by both heads")
     ap.add_argument("--only", choices=["both", "crc9", "cross"], default="both")
-    ap.add_argument("--force", action="store_true", help="忽略断点，重跑全部")
+    ap.add_argument("--force", action="store_true", help="ignore checkpoints and re-run everything")
     args = ap.parse_args()
 
     partial = os.path.join(BASE, "KAN", f"bspline_extra_partial_b{args.batch}.json")
@@ -174,14 +177,14 @@ def main():
     if os.path.exists(partial) and not args.force:
         with open(partial, encoding="utf-8") as f:
             results = json.load(f)
-        print(f"加载断点 {os.path.basename(partial)}：已有 {list(results)}")
+        print(f"Loaded checkpoint {os.path.basename(partial)}: existing {list(results)}")
 
     if args.only in ("both", "crc9") and "crc9" not in results:
         results["crc9"] = run_setting("CRC 9-class", CRC_FEATS, 9, "Xva", "Yva",
                                       DEFAULT_SEEDS[:args.seeds], args.batch, select="f1")
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, ensure_ascii=False, indent=2)
-        print(f"断点已保存 {os.path.basename(partial)}")
+        print(f"Checkpoint saved {os.path.basename(partial)}")
 
     if args.only in ("both", "cross") and "cross" not in results:
         results["cross"] = run_setting("Cross-domain", CROSS_FEATS, 2, "Xte", "Yte",
@@ -189,12 +192,12 @@ def main():
                                        select="acc", early_stop=False)
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, ensure_ascii=False, indent=2)
-        print(f"断点已保存 {os.path.basename(partial)}")
+        print(f"Checkpoint saved {os.path.basename(partial)}")
 
     out = os.path.join(BASE, "KAN", f"bspline_extra_result_b{args.batch}.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(results, f, ensure_ascii=False, indent=2)
-    print(f"\n结果已保存 {os.path.basename(out)}（旧 bspline_extra_result.json 未被覆盖）")
+    print(f"\nSaved {os.path.basename(out)} (the old bspline_extra_result.json is untouched)")
 
 
 if __name__ == "__main__":

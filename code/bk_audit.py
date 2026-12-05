@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
-"""BreaKHis 审计（任务 4：病人级划分 + 同标签空间跨倍率）
+"""BreaKHis audit (Task 4: patient-level splits + cross-magnification in a shared label space)
 
-设计（与主实验协议一致）：
-  - 划分：官方 5 折（病人级，dsfold1-5），可选 --strict 剔除造成泄露的病人 13412；
-  - 复现单位：5 折 × 4 种子 = 20 次；同时报「种子级 sd」与「折间 sd」两个不确定度；
-  - 指标：natural 先验 + balanced 平衡子采样两套（阈值无关的 AUROC 为主）；
-  - 六个 head 参数量严格对齐（probe/narrow/cheb/wide/bspline/wide_bs）。
+Design (consistent with the main protocol):
+  - split: the official 5 folds (patient-level, dsfold1-5); --strict optionally drops the
+           leaking patient 13412;
+  - replicate unit: 5 folds x 4 seeds = 20 runs; both the seed-level sd and the
+           between-fold sd are reported;
+  - metrics: natural prior and balanced subsampling, with threshold-free AUROC as the
+           primary metric;
+  - six parameter-matched heads (probe/narrow/cheb/wide/bspline/wide_bs).
 
-用法：
+Usage:
   python bk_audit.py --src dinov2l --folds 1,2,3,4,5 --seeds 4 --out bk200_dinov2l.json
   python bk_audit.py --src dinov2l --folds 1 --seeds 4 --mag-te 400 --out bk_x400_dinov2l.json
 """
@@ -106,7 +109,7 @@ def metrics(P, Y):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", required=True)
-    ap.add_argument("--feats", default="", help="显式指定特征 npz（默认 bk_feats_<src>.npz）")
+    ap.add_argument("--feats", default="", help="explicit feature npz (default bk_feats_<src>.npz)")
     ap.add_argument("--folds", default="1,2,3,4,5")
     ap.add_argument("--seeds", type=int, default=4)
     ap.add_argument("--mag-tr", default="200")
@@ -136,12 +139,12 @@ def main():
         tr_rows = read_list(os.path.join(BASE, f"bk_f{f}_tr{args.mag_tr}{tag}.txt"))
         te_rows = read_list(os.path.join(BASE, f"bk_f{f}_te{mag_te}{tag}.txt"))
         tr_idx, te_idx = pick(P, tr_rows), pick(P, te_rows)
-        assert not (set(P[tr_idx]) & set(P[te_idx])), f"fold {f} 路径重合"
+        assert not (set(P[tr_idx]) & set(P[te_idx])), f"fold {f} path overlap"
         def pts(paths):
             return {os.path.basename(p)[:-4].split("-")[2] for p in paths}
         ov = sorted(pts(P[tr_idx]) & pts(P[te_idx]))
         if ov:
-            print(f"  fold {f}: 病人级重合 {ov}（官方折已知问题，--strict 可去掉）", flush=True)
+            print(f"  fold {f}: patient-level overlap {ov} (known issue in the official folds; --strict removes it)", flush=True)
         Xtr, Ytr = X[tr_idx], Y[tr_idx]
         Xte_all, Yte_all = X[te_idx], Y[te_idx]
         neg = np.where(Yte_all == 0)[0]
@@ -201,7 +204,7 @@ def main():
                 b_fold = np.array(out["summary"][cond][ref][m]["fold_means"])
                 t_run, p_run = stats.ttest_rel(a_runs, b_runs)
                 entry = {"diff_runs": float((a_runs - b_runs).mean()), "p_runs": float(p_run),
-                         "note_runs": "种子级配对，未做折聚类修正，仅作参考"}
+                         "note_runs": "seed-level pairing without fold-clustered correction; indicative only"}
                 if len(folds) > 1:
                     try:
                         w, pw = stats.wilcoxon(a_fold, b_fold)

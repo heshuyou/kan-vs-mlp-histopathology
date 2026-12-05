@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-实验 A：B-spline KAN 对照（堵"只测切比雪夫"质疑）。
-实现 B-spline KAN 层（共享网格，grid_size=5, spline_order=3），
-在 ResNet50 缓存特征上训练，并与参数量对齐的宽 MLP 对照，10 种子。
+Experiment A: B-spline KAN control (answers the "Chebyshev only" objection).
+Implements a B-spline KAN layer (shared grid, grid_size=5, spline_order=3),
+trains it on cached ResNet50 features and compares it with a parameter-matched wide MLP
+over 10 seeds.
 
-用法：conda activate gpt2 && python bspline_kan_experiment.py --seeds 10
+Usage: conda activate gpt2 && python bspline_kan_experiment.py --seeds 10
 """
 import os
 import math
@@ -38,7 +39,7 @@ def n_params(m):
 
 
 class BsplineKANLayer(nn.Module):
-    """B-spline KAN 层（共享网格），base(linear) + spline(b-spline)。"""
+    """B-spline KAN layer (shared grid), base(linear) + spline(b-spline)."""
 
     def __init__(self, in_features, out_features, grid_size=5, spline_order=3, grid_range=[-1, 1]):
         super().__init__()
@@ -51,7 +52,7 @@ class BsplineKANLayer(nn.Module):
         self.spline_weight = nn.Parameter(torch.empty(out_features, h))
         nn.init.kaiming_uniform_(self.base_weight, a=math.sqrt(5))
         nn.init.kaiming_uniform_(self.spline_weight, a=math.sqrt(5))
-        # 共享网格（含边界延拓）
+        # Shared grid (with boundary extension)
         h_g = (grid_range[1] - grid_range[0]) / grid_size
         grid = torch.cat([
             torch.linspace(grid_range[0] - h_g * spline_order, grid_range[0] - h_g, spline_order),
@@ -153,21 +154,22 @@ def main():
     ap.add_argument("--seeds", type=int, default=10)
     ap.add_argument("--grid-size", type=int, default=5)
     ap.add_argument("--spline-order", type=int, default=3)
-    # 2026-11-11：原版让 B-spline 头用 batch 256、匹配 MLP 用默认的 512，
-    # 同一比较里混了两个 batch；改为两个头统一用 --batch。
+    # 2026-11-11: the original version gave the B-spline head batch 256 and the matched MLP
+# the default 512,
+    # mixing two batch sizes inside one comparison; both heads now share --batch.
     ap.add_argument("--batch", type=int, default=512,
-                    help="两个头统一使用的 batch size（显存不足时整体降到 256）")
+                    help="batch size shared by both heads (drop both to 256 if VRAM is tight)")
     args = ap.parse_args()
 
     d = np.load(FEATS)
     Xtr, Ytr, Xva, Yva = d["Xtr"].astype(np.float32), d["Ytr"], d["Xva"].astype(np.float32), d["Yva"]
     dim = Xtr.shape[1]
     seeds = DEFAULT_SEEDS[:args.seeds]
-    print(f"train {Xtr.shape} | val {Xva.shape} | 特征维 {dim}")
+    print(f"train {Xtr.shape} | val {Xva.shape} | dim {dim}")
 
     bkan = build_bspline_kan_head(dim, grid_size=args.grid_size, spline_order=args.spline_order)
     mm, H = build_mlp_matched(dim, n_params(bkan))
-    print(f"B-spline KAN 参数量 {n_params(bkan):,} | 参数对齐宽 MLP(H={H}) {n_params(mm):,}")
+    print(f"B-spline KAN params {n_params(bkan):,} | matched wide MLP (H={H}) {n_params(mm):,}")
 
     partial = os.path.join(BASE, "KAN", f"bspline_kan_partial_b{args.batch}.json")
     res = {"bspline_kan": [], "mlp_matched": []}
@@ -186,16 +188,16 @@ def main():
                          batch_size=args.batch)
         res["bspline_kan"].append(a_b)
         res["mlp_matched"].append(a_m)
-        print(f"  seed {seed:>4d}: B-spline KAN {a_b:6.3f}% | 宽 MLP {a_m:6.3f}%", flush=True)
+        print(f"  seed {seed:>4d}: B-spline KAN {a_b:6.3f}% | wide MLP {a_m:6.3f}%", flush=True)
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(res, f)
 
     b = np.array(res["bspline_kan"])
     m = np.array(res["mlp_matched"])
-    print("\n================ B-spline KAN 对照 ================")
+    print("\n================ B-spline KAN control ================")
     print(f"B-spline KAN ({n_params(bkan):,}): {b.mean():.3f}% ± {b.std(ddof=1):.3f}%")
-    print(f"宽 MLP       ({n_params(mm):,}): {m.mean():.3f}% ± {m.std(ddof=1):.3f}%")
-    print(f"配对差: {(b - m).mean():+.3f}%")
+    print(f"wide MLP     ({n_params(mm):,}): {m.mean():.3f}% +/- {m.std(ddof=1):.3f}%")
+    print(f"paired diff: {(b - m).mean():+.3f}%")
     from scipy import stats
     t, p = stats.ttest_rel(b, m)
     F = max(b.var(ddof=1), m.var(ddof=1)) / min(b.var(ddof=1), m.var(ddof=1))
@@ -208,7 +210,7 @@ def main():
     with open(os.path.join(BASE, "KAN", f"bspline_kan_result_b{args.batch}.json"), "w",
               encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
-    print(f"结果已保存 bspline_kan_result_b{args.batch}.json")
+    print(f"Saved bspline_kan_result_b{args.batch}.json")
 
 
 if __name__ == "__main__":

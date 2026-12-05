@@ -1,6 +1,8 @@
-"""BreaKHis 列表生成：官方 5 折（病人级）+ 每折按倍率切片 + 严格版（剔除病人 13412）。
+"""Build the BreaKHis lists: official 5 folds (patient-level), per-fold magnification
+subsets, and a strict variant that drops patient 13412.
 
-输出 txt 每行 "相对路径 标签"（相对 paper 根），格式与 train_mhist.txt 一致。
+Each output line is "relative/path label" (relative to the paper root), matching
+train_mhist.txt.
 """
 import os, sys, json, collections
 
@@ -15,7 +17,7 @@ LEAK_PT = "13412"
 
 
 def scan():
-    """返回 {filename: (rel_path, mag, patient, bin_label)}"""
+    """Return {filename: (rel_path, mag, patient, bin_label)}"""
     idx = {}
     for dp, dn, fn in os.walk(ROOT):
         for f in fn:
@@ -82,7 +84,7 @@ def main():
             },
         }
 
-    # 全量清单（一次提特征覆盖所有实验）
+    # Full manifest (one feature extraction covers every experiment)
     allrows = [f"{v[0]} {v[3]}" for v in idx.values()]
     with open(os.path.join(BASE, "bk_all.txt"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(sorted(allrows)) + "\n")

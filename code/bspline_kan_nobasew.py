@@ -1,35 +1,39 @@
 # -*- coding: utf-8 -*-
 """
-CRITICAL-1 补跑：去掉每条边上的线性 base weight 的 B-spline 头。
+CRITICAL-1 follow-up: a B-spline head without the linear base weight on each edge.
 
-要回答的问题
+Question addressed
 -----------
-表 4 上块里 B-spline KAN 比参数对齐 MLP 高 +0.364 pp（p<1e-4）。但 B-spline 层
-每条边同时带一个线性 base weight 和 8 个样条系数，而 Chebyshev 层没有 base weight。
-所以这 0.36 到底来自"样条基"，还是来自"边上多了一条线性路径"，现在分不开。
+In the upper block of Table 4 the B-spline KAN beats the parameter-matched MLP by
++0.364 pp (p<1e-4). But a B-spline layer
+carries both a linear base weight and 8 spline coefficients per edge, whereas the
+Chebyshev layer has no base weight.
+So the 0.36 pp cannot currently be attributed to the spline basis rather than to the extra
+linear path along each edge.
 
-本脚本把 base weight 去掉（只保留 B-spline 系数），其他一切保持不变：
+This script removes the base weight (keeping only the B-spline coefficients) and leaves
+everything else unchanged:
 
-  * 数据：lc25000_feats_resnet50.npz（18,976 训练 / 4,744 验证）
-  * 结构：2048->128->64->32->5，grid=5，order=3，每块 BN+SiLU+Dropout(0.2)
-  * 协议：batch 512，AdamW lr 1e-3 wd 1e-4，余弦退火，15 epoch，
-          label smoothing 0.1，按验证 acc 选轮次（与表 4 完全一致）
-  * 种子：默认前 20 个，与表 4 同种子
+  * data: lc25000_feats_resnet50.npz (18,976 train / 4,744 val)
+  * architecture: 2048->128->64->32->5, grid=5, order=3, BN+SiLU+Dropout(0.2) per block
+  * protocol: batch 512, AdamW lr 1e-3 wd 1e-4, cosine annealing, 15 epochs,
+          label smoothing 0.1, epoch chosen by validation acc (exactly as in Table 4)
+  * seeds: the first 20 by default, the same seeds as Table 4
 
-MLP 一列不重跑，直接从 bspline_kan_result_b512.json 读取，保证与表 4 的
-99.312 ± 0.070 是同一组数字。
+The MLP column is not re-run but read from bspline_kan_result_b512.json, so that it is
+the same set of numbers as 99.312 +/- 0.070 in Table 4.
 
-怎么读结果
+How to read the result
 ---------
-  差 ≈ +0.36（与表 4 一致）  -> 增益来自样条基，CRITICAL-1 直接消掉
-  差 ≈ 0（显著性消失）       -> 增益来自那条线性路径，结论改写为
-                                "起作用的是边上的线性项，而非样条基"
-  两者之间的中间值           -> 增益由两者共同提供，按共同贡献写
+  diff ~ +0.36 (same as Table 4)  -> the gain comes from the spline basis; CRITICAL-1 resolved
+  diff ~ 0 (significance gone)    -> the gain comes from the linear path; the conclusion becomes
+                                "what helps is the linear term on each edge, not the spline basis"
+  an intermediate value            -> both contribute; report the joint contribution
 
-用法（在 KAN 目录下，需要 GPU；CPU 会很慢）
+Usage (from the KAN directory; a GPU is needed, CPU is slow)
     conda activate gpt2
     python bspline_kan_nobasew.py --batch 512 --seeds 20
-    python bspline_kan_nobasew.py --batch 256 --seeds 20    # 可选：换 batch 复核
+    python bspline_kan_nobasew.py --batch 256 --seeds 20    # optional: recheck at another batch size
 """
 import os
 import json
@@ -49,11 +53,11 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class NoBaseBsplineLayer(BsplineKANLayer):
-    """与 BsplineKANLayer 同构，但去掉线性 base weight（只留样条项）。"""
+    """Same structure as BsplineKANLayer but without the linear base weight (spline terms only)."""
 
     def __init__(self, in_features, out_features, grid_size=5, spline_order=3):
         super().__init__(in_features, out_features, grid_size, spline_order)
-        del self.base_weight          # 从 _parameters 中移除，参数量随之减少
+        del self.base_weight          # remove from _parameters so the parameter count drops accordingly
 
     def forward(self, x):
         spline = F.linear(self.b_splines(x).reshape(x.size(0), -1), self.spline_weight)
@@ -82,7 +86,7 @@ def build_nobase_head(d_in, n_cls=N_CLS, grid_size=5, spline_order=3):
 
 
 def train_acc(head, Xtr, Ytr, Xva, Yva, epochs=15, batch_size=512):
-    """与 bspline_kan_experiment.train_head 完全同协议：按验证 acc 选轮次。"""
+    """Exactly the train_head protocol of bspline_kan_experiment: epoch chosen by validation acc."""
     head = head.to(DEVICE)
     tr_dl = torch.utils.data.DataLoader(
         torch.utils.data.TensorDataset(torch.from_numpy(Xtr), torch.from_numpy(Ytr)),
@@ -130,21 +134,21 @@ def main():
     dim = Xtr.shape[1]
     seeds = DEFAULT_SEEDS[:args.seeds]
 
-    # 参照列：表 4 上块那 20 个 MLP 值，原样读入，不重跑
+    # Reference column: the 20 MLP values of Table 4, read as-is rather than re-run
     ref_path = os.path.join(BASE, "KAN", "bspline_kanresnet50_b512_result.json")
     if not os.path.exists(ref_path):
-        raise SystemExit("缺少 bspline_kanresnet50_b512_result.json，无法复用表 4 的 MLP 列")
+        raise SystemExit("bspline_kanresnet50_b512_result.json is missing; the Table 4 MLP column cannot be reused")
     with open(ref_path, encoding="utf-8") as f:
         ref = json.load(f)
     mlp_ref = ref["mlp_matched"]
     mlp_H = ref.get("H")
     if len(mlp_ref) < len(seeds):
-        raise SystemExit("参照 MLP 只有 %d 个种子，少于要求的 %d" % (len(mlp_ref), len(seeds)))
+        raise SystemExit("the reference MLP has only %d seeds, fewer than the %d required" % (len(mlp_ref), len(seeds)))
 
     head0 = build_nobase_head(dim)
-    print(f"[无 base weight 的 B-spline] 参数量 {n_params(head0):,}")
-    print(f"[表 4 的 B-spline]          参数量 {ref['bspline_params']:,}")
-    print(f"  两者相差 {ref['bspline_params'] - n_params(head0):,} 个参数（即被去掉的 base weight）")
+    print(f"[B-spline without base weight] params {n_params(head0):,}")
+    print(f"[B-spline of Table 4]        params {ref['bspline_params']:,}")
+    print(f"  difference of {ref['bspline_params'] - n_params(head0):,} params (the removed base weights)")
     print(f"train {Xtr.shape} | val {Xva.shape} | batch {args.batch} | seeds {len(seeds)}")
 
     partial = os.path.join(BASE, "KAN", f"bspline_nobasew_partial_b{args.batch}.json")
@@ -159,7 +163,7 @@ def main():
         set_seed(seed)
         a = train_acc(build_nobase_head(dim), Xtr, Ytr, Xva, Yva, batch_size=args.batch)
         res["nobase"].append(a)
-        print(f"  seed {seed:>4d}: 无basew {a:6.3f}% | 表4 MLP {mlp_ref[i]:6.3f}%", flush=True)
+        print(f"  seed {seed:>4d}: no-basew {a:6.3f}% | Table 4 MLP {mlp_ref[i]:6.3f}%", flush=True)
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(res, f)
 
@@ -170,12 +174,12 @@ def main():
     F = max(nb.var(ddof=1), mm.var(ddof=1)) / min(nb.var(ddof=1), mm.var(ddof=1))
     p_f = 2 * (1 - stats.f.cdf(F, len(nb) - 1, len(mm) - 1))
 
-    print("\n=========== 无 base weight 的 B-spline vs 参数对齐 MLP ===========")
-    print(f"无basew B-spline ({n_params(head0):,}): {nb.mean():.3f}% ± {nb.std(ddof=1):.3f}%")
-    print(f"宽 MLP (H={mlp_H})   ({n_params(build_mlp_matched(dim, n_params(head0))[0]):,}): "
+    print("\n=========== B-spline without base weight vs parameter-matched MLP ===========")
+    print(f"no-basew B-spline ({n_params(head0):,}): {nb.mean():.3f}% +/- {nb.std(ddof=1):.3f}%")
+    print(f"wide MLP (H={mlp_H})   ({n_params(build_mlp_matched(dim, n_params(head0))[0]):,}): "
           f"{mm.mean():.3f}% ± {mm.std(ddof=1):.3f}%")
-    print(f"配对差 {diff.mean():+.3f} pp | t={t:.2f} p={p:.4g} | F={F:.2f} p_f={p_f:.4g}")
-    print(f"对照：表 4 的 B-spline Δ = +0.364 pp（p<1e-4）")
+    print(f"paired diff {diff.mean():+.3f} pp | t={t:.2f} p={p:.4g} | F={F:.2f} p_f={p_f:.4g}")
+    print(f"reference: Table 4 B-spline delta = +0.364 pp (p<1e-4)")
 
     out = {"setting": "LC25000 + ResNet50, B-spline without base weight",
            "batch": args.batch, "seeds": len(nb), "seed_list": seeds[:len(nb)],
@@ -191,7 +195,7 @@ def main():
     out_path = os.path.join(BASE, "KAN", "bspline_nobasew_result.json")
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
-    print(f"结果已保存 {os.path.basename(out_path)}")
+    print(f"Saved {os.path.basename(out_path)}")
 
 
 if __name__ == "__main__":
