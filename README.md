@@ -3,7 +3,7 @@
 Code, split lists and result files for the manuscript of the same name
 (manuscript prepared for *PeerJ Computer Science*).
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24301467.svg)](https://doi.org/10.5281/zenodo.24616278)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24856175.svg)](https://doi.org/10.5281/zenodo.24856175)
 Release **v1.1.1** (4 Dec 2026) | code MIT, lists and result files CC BY 4.0
 
 **Changes in v1.1.1** (released with the revised manuscript): every source comment,
@@ -13,7 +13,7 @@ error analysis. No numerical result, split list or protocol parameter changed in
 release, so every number in v1.1.0 remains valid; only the wording of comments, printed
 messages and the `note_runs` field of the cached result files was translated, and
 `CHECKSUMS.sha256` was regenerated accordingly.
-Archived at Zenodo: v1.1.0 is [10.5281/zenodo.24616278](https://doi.org/10.5281/zenodo.24616278); all versions [10.5281/zenodo.24301467](https://doi.org/10.5281/zenodo.24301467)
+Archived at Zenodo: v1.1.1 is [10.5281/zenodo.24856175](https://doi.org/10.5281/zenodo.24856175); v1.1.0 is [10.5281/zenodo.24616278](https://doi.org/10.5281/zenodo.24616278); all versions [10.5281/zenodo.24301467](https://doi.org/10.5281/zenodo.24301467)
 
 The study asks one question: when a KAN head is given the same parameter budget as the
 MLP it is compared with, does it still win on histopathology patch classification? The
@@ -307,6 +307,6 @@ this material, please cite the manuscript:
   author  = {He, Shuyou and Zhang, Dongqing and Jia, Ning and Wen, Shuang},
   journal = {PeerJ Computer Science},
   year    = {2026},
-  note    = {Under review; code and results: \url{https://doi.org/10.5281/zenodo.24616278}}
+  note    = {Under review; code and results: \url{https://doi.org/10.5281/zenodo.24856175}}
 }
 ```
