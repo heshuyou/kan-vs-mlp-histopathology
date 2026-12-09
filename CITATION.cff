@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use this code or these results, please cite the manuscript and this release."
 title: "Do Kolmogorov–Arnold Network Classification Heads Outperform Parameter-Matched Multilayer Perceptrons in Histopathology? A Controlled Audit"
 version: 1.1.2
-doi: 10.5281/zenodo.24856175  # DOI of v1.1.1; v1.1.2 is being archived under the same record
+doi: 10.5281/zenodo.24991748  # DOI of release v1.1.2
 identifiers:
   - type: doi
     value: 10.5281/zenodo.24301467
