@@ -9,7 +9,12 @@ Differences from rerun_protocol.py:
         and are split by path membership in train_clean.txt / val_clean.txt;
     * --scale and --grid-range support the support-set factor experiment (both act on the KAN
       support set,
-        and the MLP control must see the same --scale or the inputs are not identical).
+        and the MLP control must see the same --scale or the inputs are not identical);
+    * --squash applies the Chebyshev logistic map to the whole input matrix, which is the
+      bounded-input control of Section 4.11 (both heads are retrained on the same input);
+    * --no-auto-wide-bs suppresses the automatic wide_bs head, which the quantile-grid control
+      needs because there the matched MLP sees an unchanged input and its main-run result is
+      reused instead of being retrained.
 
 Usage:
   python rerun_protocol_fm.py --feats lc25000_feats_phikon.npz --out featsrc_phikon.json --seeds 20
@@ -134,16 +139,26 @@ def main():
     ap.add_argument("--epochs", type=int, default=15)
     ap.add_argument("--batch", type=int, default=512)
     ap.add_argument("--scale", type=float, default=1.0, help="global invertible affine scaling, applied to both KAN and MLP")
+    ap.add_argument("--squash", action="store_true",
+                    help="apply the logistic map u=2*sigmoid(x)-1 used inside the Chebyshev head to the whole "
+                         "input matrix, so every head sees the same bounded input")
     ap.add_argument("--grid-range", nargs=2, type=float, default=[-1.0, 1.0])
     ap.add_argument("--grid-size", type=int, default=5)
     ap.add_argument("--order", type=int, default=3)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--no-auto-wide-bs", action="store_true",
+                    help="do not append wide_bs automatically; used by the grid-range control, where the matched "
+                         "MLP sees an unchanged input and its main-run result is reused")
     ap.add_argument("--no-gpu-check", action="store_true")
     args = ap.parse_args()
 
     X, Y, tr_all, rep_idx = load_feats(os.path.join(KAN, args.feats) if not os.path.isabs(args.feats) else args.feats,
                                        args.train_file, args.val_file)
     X = X * np.float32(args.scale)
+    if args.squash:
+        # the same logistic map the Chebyshev head applies inside every layer, here applied once
+        # to the whole matrix so that each head receives an identical bounded input
+        X = (2.0 / (1.0 + np.exp(-X.astype(np.float64))) - 1.0).astype(np.float32)
     n_cls = int(Y.max()) + 1
     rng = np.random.RandomState(0)
     sel_idx = tr_all[rp.stratified_indices(Y[tr_all], 0.10, rng)]
@@ -168,7 +183,7 @@ def main():
         "wide_bs": lambda: build_mlp_matched(X.shape[1], n_cls, n_params(ref_bs))[0],
     }
     heads = [h for h in args.heads.split(",") if h]
-    if "bspline" in heads and "wide_bs" not in heads:
+    if "bspline" in heads and "wide_bs" not in heads and not args.no_auto_wide_bs:
         heads.append("wide_bs")
 
     params = {h: n_params(builders[h]()) for h in heads}
@@ -196,7 +211,7 @@ def main():
             res[h]["f1"].append(float(f1))
             print(f"  seed {seed:>4d} | {h:<8s} acc {acc:.3f} | {time.time()-t0:.0f}s", flush=True)
         meta = {"feats": os.path.basename(args.feats), "dim": int(X.shape[1]), "scale": args.scale,
-                "grid_range": list(gr), "epochs": args.epochs, "batch": args.batch,
+                "squash": bool(args.squash), "grid_range": list(gr), "epochs": args.epochs, "batch": args.batch,
                 "n_train": int(len(tr_idx)), "n_select": int(len(sel_idx)), "n_report": int(len(rep_idx)),
                 "params": params, "H_wide": H_wide, "H_wide_bs": H_wide_bs,
                 "seeds": DEFAULT_SEEDS[args.seed_start:args.seed_start + seeds_done + k + 1]}

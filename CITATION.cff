@@ -1,15 +1,15 @@
 cff-version: 1.2.0
 message: "If you use this code or these results, please cite the manuscript and this release."
-title: "Do KAN Heads Outperform MLP Heads in Histopathology? A Parameter-Aligned Audit"
-version: 1.1.1
-doi: 10.5281/zenodo.24856175  # DOI of this release (v1.1.1)
+title: "Do Kolmogorov–Arnold Network Classification Heads Outperform Parameter-Matched Multilayer Perceptrons in Histopathology? A Controlled Audit"
+version: 1.1.2
+doi: 10.5281/zenodo.24856175  # DOI of v1.1.1; v1.1.2 is being archived under the same record
 identifiers:
   - type: doi
     value: 10.5281/zenodo.24301467
     description: "Concept DOI of the record; always resolves to the latest version"
 url: https://github.com/heshuyou/kan-vs-mlp-histopathology
 repository-code: https://github.com/heshuyou/kan-vs-mlp-histopathology
-date-released: 2026-12-04
+date-released: 2026-12-09
 license: MIT
 type: software
 authors:
@@ -27,7 +27,7 @@ authors:
     affiliation: "Department of Pathology, Dalian Friendship Hospital"
 preferred-citation:
   type: article
-  title: "Do KAN Heads Outperform MLP Heads in Histopathology? A Parameter-Aligned Audit"
+  title: "Do Kolmogorov–Arnold Network Classification Heads Outperform Parameter-Matched Multilayer Perceptrons in Histopathology? A Controlled Audit"
   authors:
     - family-names: He
       given-names: Shuyou

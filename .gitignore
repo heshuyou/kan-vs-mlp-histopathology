@@ -9,6 +9,10 @@ __pycache__/
 *.done
 *_partial.json
 
+# Exception: the near-duplicate pair/NCC table of Section 5.5 is small and is what
+# makes the grouped split reproducible without the image caches.
+!data/lc25000_dup_pairs_v5.npz
+
 # Figure exports are regenerated into code/figures/ by the five make_fig*.py
 # scripts; the canonical copies live in figures/.
 code/figures/*.pdf

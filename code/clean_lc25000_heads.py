@@ -82,7 +82,8 @@ def build_mlp_matched(d_in, n_cls=5, target=None):
     """MLP with three equal-width hidden layers of width H, parameters as close to target (the KAN head) as possible."""
     best_H, best_diff = None, None
     for H in range(64, 2049, 4):
-        p = 2 * H * H + (d_in + n_cls + 2) * H + n_cls
+        # exact count: 2H^2 + (d_in + n_cls + 3)H + n_cls (one bias per hidden layer)
+        p = 2 * H * H + (d_in + n_cls + 3) * H + n_cls
         diff = abs(p - target)
         if best_diff is None or diff < best_diff:
             best_H, best_diff = H, diff
