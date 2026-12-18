@@ -2,7 +2,7 @@
 
 Code, split lists and result files for the manuscript *Do Kolmogorov–Arnold Network Classification Heads Outperform Parameter-Matched Multilayer Perceptrons in Histopathology? A Controlled Audit* (PeerJ Computer Science).
 
-Release **v1.1.2** (9 Dec 2026) | archived at https://doi.org/10.5281/zenodo.24991748 | code MIT, lists and result files CC BY 4.0
+Release **v1.1.2** (9 Dec 2026) | code MIT, lists and result files CC BY 4.0
 
 Contents:
 
@@ -16,7 +16,7 @@ Contents:
 | [Methodology](#methodology) | the split, the matching rule, the seed plan, the adjudication rule |
 | [Citations](#citations) | manuscript, datasets, and pretrained models |
 | [License and contribution guidelines](#license-and-contribution-guidelines) | licence terms, how to report a problem |
-| [Version history](#version-history) | changes between releases and the DOI of each |
+| [Version history](#version-history) | changes between releases |
 
 ---
 
@@ -96,7 +96,7 @@ export KAN_DATA=/path/to/scratch
 .
 ├── README.md                      this file
 ├── LICENSE                        MIT (code); result files and lists are CC BY 4.0
-├── CITATION.cff                   machine-readable citation and DOI of this release
+├── CITATION.cff                   machine-readable citation metadata for this release
 ├── requirements.txt               Python dependencies
 ├── CHECKSUMS.sha256               sha256 of every file in the release
 ├── md5_lc25000.csv                23,720-row LC25000 inventory (path, MD5, label, partition)
@@ -353,8 +353,7 @@ If you use this code, these splits or these result files, please cite the manusc
   title   = {Do Kolmogorov-Arnold Network Classification Heads Outperform Parameter-Matched Multilayer Perceptrons in Histopathology? A Controlled Audit},
   author  = {He, Shuyou and Zhang, Dongqing and Jia, Ning and Wen, Shuang},
   journal = {PeerJ Computer Science},
-  year    = {2026},
-  note    = {Under review; code and results: https://doi.org/10.5281/zenodo.24991748}
+  year    = {2026}
 }
 ```
 
@@ -378,16 +377,15 @@ The pretrained feature extractors are cited in the manuscript; the checkpoints u
 
 **Contribution guidelines.**
 
-* **Reporting a problem.** If a number in the manuscript cannot be reproduced from this deposit, or a script fails on the shipped inputs, open an issue on GitHub (`https://github.com/heshuyou/kan-vs-mlp-histopathology/issues`) stating the manuscript item, the command run and the observed versus expected output. Reproducibility problems are treated as bugs and corrected in a new release, with the DOI recorded in *Version history*.
+* **Reporting a problem.** If a number in the manuscript cannot be reproduced from this deposit, or a script fails on the shipped inputs, open an issue on GitHub (`https://github.com/heshuyou/kan-vs-mlp-histopathology/issues`) stating the manuscript item, the command run and the observed versus expected output. Reproducibility problems are treated as bugs and corrected in a new release, recorded in *Version history*.
 * **Pull requests.** Fixes to the analysis scripts, to documentation, or additional reproducibility checks are welcome. Please keep a pull request to a single concern, do not reformat unrelated code, and state in the description which manuscript item the change affects. A change that alters a reported number is accepted only together with the corresponding manuscript correction.
 * **Scope.** The repository is an archive of the results in the paper. New experiments, new heads or new datasets are out of scope for pull requests; they can be discussed in an issue first.
 * **Contact.** For questions about the manuscript or about reuse of the result files, contact the corresponding author (S. He) through the GitHub issue tracker or the address given in the published article.
 
 ## Version history
 
-| Version | Date | DOI | Change |
-|---|---|---|---|
-| v1.1.2 | 9 Dec 2026 | [10.5281/zenodo.24991748](https://doi.org/10.5281/zenodo.24991748) | two B-spline input-mapping controls of Section 4.11 deposited with the script that runs them (`--squash`, `--grid-range` with `--no-auto-wide-bs`); the near-duplicate pair table that the grouped split of Section 5.5 reads is now part of the deposit; `rev_resummarize.py` adds an explicit matched reference to every per-head summary block; width-search parameter count corrected to `2H² + (d_in + n_cls + 3)H + n_cls` |
-| v1.1.1 | 2026 | [10.5281/zenodo.24856175](https://doi.org/10.5281/zenodo.24856175) | every source comment, docstring, console message and stored result note translated to English; no numerical result changed |
-| v1.1.0 | 28 Nov 2026 | [10.5281/zenodo.24616278](https://doi.org/10.5281/zenodo.24616278) | first release of the revised manuscript: 16 tables, 5 figures, grouped split, BreaKHis experiments |
-| all versions | — | [10.5281/zenodo.24301467](https://doi.org/10.5281/zenodo.24301467) | concept DOI, always resolves to the latest version |
+| Version | Date | Change |
+|---|---|---|
+| v1.1.2 | 9 Dec 2026 | two B-spline input-mapping controls of Section 4.11 deposited with the script that runs them (`--squash`, `--grid-range` with `--no-auto-wide-bs`); the near-duplicate pair table that the grouped split of Section 5.5 reads is now part of the deposit; `rev_resummarize.py` adds an explicit matched reference to every per-head summary block; width-search parameter count corrected to `2H² + (d_in + n_cls + 3)H + n_cls` |
+| v1.1.1 | 2026 | every source comment, docstring, console message and stored result note translated to English; no numerical result changed |
+| v1.1.0 | 28 Nov 2026 | first release of the revised manuscript: 16 tables, 5 figures, grouped split, BreaKHis experiments |
