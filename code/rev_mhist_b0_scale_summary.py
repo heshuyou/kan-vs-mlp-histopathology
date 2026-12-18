@@ -65,7 +65,8 @@ def main():
         print("scale %s  recovered %.1f%% of the scale-1 deficit" % (s, rec))
 
     path = os.path.join(args.dir, args.out)
-    json.dump(out, open(path, "w", encoding="utf-8"), indent=2)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(out, f, indent=2)
     print("saved", os.path.basename(path))
 
 

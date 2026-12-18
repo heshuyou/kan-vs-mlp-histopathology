@@ -327,15 +327,15 @@ The following checks were run against the files in this release, and each can be
 
 | Check | How to repeat it | Expected result |
 |---|---|---|
-| Statistics, Table S9/S10 | `cd code && python rev_stats.py` | `rev_stats_summary.json` and `rev_cells.csv` regenerated with the same content |
-| Statistics, Table S12 | `python rev_mhist_b0_scale_summary.py` | `rev_mhist_b0_scale_summary.json` regenerated with the same content |
-| Statistics, Table S13 | `python rev_bs_support_summary.py` | `rev_bs_support_summary.json` regenerated with the same content, 8 control files plus the main runs |
+| Statistics, Table S9/S10 | `cd code && python rev_stats.py` | `rev_stats_summary.json` and `rev_cells.csv` regenerated with identical content |
+| Statistics, Table S12 | `python rev_mhist_b0_scale_summary.py` | `rev_mhist_b0_scale_summary.json` regenerated with identical content |
+| Statistics, Table S13 | `python rev_bs_support_summary.py` | `rev_bs_support_summary.json` regenerated with identical content, 8 control files plus the main runs |
 | Grouped split, Section 5.5 | `KAN_BASE=code python code/build_group_split_final.py` | 22,059 components, 1,537 multi-image groups, 3,198 images in groups, 18,972 / 4,748 train / report, zero groups spanning the split |
 | Figures | run the five scripts in `code/figures/` | every `fig*.csv` identical to the copy under `figures/`; the PDFs are redrawn from the same data, so only the embedded creation timestamp differs |
 | Inventory | `python -c "import csv;r=list(csv.reader(open('md5_lc25000.csv')))[1:];print(len(r), len({x[1] for x in r}))"` | 23720 23720, one row and one hash per image |
 | Self-containedness | `grep -rn "/home/\|/Users/" code/` | no absolute path in any script |
 
-The deposited files are stored with LF line endings. On Windows, `code/rev_mhist_b0_scale_summary.py` writes its JSON with CRLF, so after a run on Windows that file has the same content but not the same bytes as the deposited copy; `git diff` reports no textual change, and `git checkout -- code/rev_mhist_b0_scale_summary.json` restores the byte-exact file.
+The deposit was produced on Windows, so the files under `code/` carry the line endings of the platform that wrote them. On Windows each check above reproduces its file byte for byte; on Linux and macOS the content is identical and only the line endings of some files differ, so compare with `git diff` rather than with a byte hash when checking a re-run. The scripts that force `\n` line endings (`rev_resummarize.py`, `rev_bs_support_summary.py`, `rev_mhist_b0_scale_summary.py`) reproduce their files byte for byte on any platform.
 
 ### Notes and limitations
 
