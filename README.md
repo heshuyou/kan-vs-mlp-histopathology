@@ -26,7 +26,7 @@ The project asks one question: **when a Kolmogorov–Arnold network (KAN) classi
 
 The repository contains everything needed to answer that question from two directions:
 
-1. **Recompute every statistic in the paper from the shipped per-seed accuracies, on a CPU, in minutes.** No GPU, no image download. Every table cell and every figure is drawn from a JSON file that stores the **per-seed** accuracy vectors, never from a rounded number typed into a script. Means, spreads, paired *t*-tests, confidence intervals, TOST equivalence tests and the minimum detectable difference all recompute from those vectors.
+1. **Recompute every statistic in the paper from the shipped per-seed accuracies, on a CPU, in minutes.** No GPU, no image download. Each reported number is read from a JSON file, and wherever the number summarises a run over seeds that file stores the per-seed accuracy vector itself, never only a rounded value typed into a script. Means, spreads, paired *t*-tests, confidence intervals, TOST equivalence tests and the minimum detectable difference all recompute from those vectors.
 2. **Re-run the full protocol from the raw images.** Split construction, feature extraction, the three-way training protocol, the ablations, the cross-dataset transfer experiments and the BreaKHis magnification-shift experiments are each a single command.
 
 The empirical claim the deposit supports is deliberately narrow: the Chebyshev and B-spline heads are compared against MLPs matched to their own parameter counts, on four public corpora and eight feature sources, and the audit reports the cells where the MLP is ahead, the cells that are not testable under a saturation rule, and the one cell that is inconclusive.
@@ -39,7 +39,7 @@ All four image corpora are public and are obtained from their original providers
 
 | Corpus | Classes | Patches used here | Role in the paper | Provider / licence |
 |---|---|---|---|---|
-| LC25000 | 5 (colon adeno / benign colon / lung adeno / benign lung / lung squamous) | 23,720 after de-duplication (18,976 train + 4,744 report) | main in-domain task | authors' release (arXiv), mirrored on the Harvard Dataverse, CC BY 4.0 (`borkowski2019lc25000`) |
+| LC25000 | 5 (colon adeno / benign colon / lung adeno / benign lung / lung squamous) | 23,720 after de-duplication (18,976 train + 4,744 report) | main in-domain task | authors' release (arXiv), CC BY 4.0 (`borkowski2019lc25000`) |
 | CRC-VAL-HE-7K | 9 (ADI BACK DEB LYM MUC MUS NORM STR TUM) | 7,180 (5,744 train + 1,436 report) | second in-domain task | Zenodo record 1214456, CC BY 4.0 (`kather2019colorectal`) |
 | MHIST | 2 (SSA / HP) | 3,152 (2,175 train + 977 report) | hard binary task, low baseline accuracy | MICCAI release, provider terms (`mhist2021`) |
 | BreaKHis | 2 (benign / malignant), four magnifications | 7,909 patches, official patient-level folds | cross-magnification transfer | provider terms (`breakhis2016`) |
@@ -98,7 +98,7 @@ export KAN_DATA=/path/to/scratch
 ├── LICENSE                        MIT (code); result files and lists are CC BY 4.0
 ├── CITATION.cff                   machine-readable citation metadata for this release
 ├── requirements.txt               Python dependencies
-├── CHECKSUMS.sha256               sha256 of every file in the release
+├── CHECKSUMS.sha256               sha256 of every file in the release except this one
 ├── md5_lc25000.csv                23,720-row LC25000 inventory (path, MD5, label, partition)
 ├── data/
 │   └── lc25000_dup_pairs_v5.npz   candidate near-duplicate pairs and their best NCC over the dihedral group
@@ -128,19 +128,22 @@ export KAN_DATA=/path/to/scratch
 
 ### What a result file contains
 
-Every `*.json` in `code/` has the same skeleton:
+The per-seed files written by the protocol runners share one shape: a `meta` block, a `res` block and a `summary` block.
 
 ```
 {
-  "meta":  {task, backbone/feature source, heads, params per head, epochs, batch size, seeds},
-  "res":   {"<head>": [ {"seed": 42, "val_acc": ..., "selection_acc": ..., "epochs_run": ...}, ... ]},
-  "*_vs_matched": {head: {delta_pp, t, p, ci90, ...}}   // relative to the parameter-matched MLP
+  "meta":    {task or feats, seeds, batch, select, n_train, n_select, n_report, params, H_wide, H_wide_bs},
+  "res":     {"<head>": {"acc": [...], "f1": [...]}},         // one value per seed, accuracy in percent
+  "summary": {"<head>": {"mean": ..., "sd": ..., "diff_vs_wide": ..., "t": ..., "p": ...,
+                          "F_vs_wide": ..., "p_F": ...}}     // computed from res
 }
 ```
 
-`res[]` holds one entry per seed, so any summary statistic can be recomputed from it. The 20 seeds are fixed in `DEFAULT_SEEDS`: 42, 123, 2024, 7, 99, then 100 to 1500 in steps of 100, identical across heads within every table, which is what makes the paired tests valid.
+Fifty of the 106 `*.json` files in `code/` have exactly these three blocks. `res[head].acc` holds one accuracy per seed, in the order of `meta.seeds`, so any statistic over seeds can be recomputed from it. `summary[head]` compares the head with `wide`, the MLP matched to the Chebyshev budget, through the mean difference, the paired *t*-test and a variance-ratio test. `rev_resummarize.py` adds `matched_reference`, `diff_vs_matched`, `t_vs_matched` and `p_vs_matched` to each summary block, so that the B-spline head is compared with `wide_bs`, the MLP matched to its own budget; `res` is copied through untouched, so no table changes. The remaining files in `code/` are per-table summaries with their own keys: `rev_stats_summary.json` and `rev_bs_support_summary.json` carry `cells`, `rev_mhist_b0_scale_summary.json` carries `scales`, `rev_bench.json` carries latency `rows`, and the BreaKHis files carry `per_fold`. `docs/RESULTS.md` names the fields that matter for each table.
 
-The parameter-matched widths are fixed per task, so that a KAN head is never compared against a smaller or a larger MLP. On the five-class LC25000 task the Chebyshev head (1,635,941 parameters) is matched to a 528-wide MLP (1,643,141); on the nine-class task the same pair is 1,636,713 against 1,645,257, the difference coming from the wider output layer. The B-spline head carries 2,453,344 parameters and is matched to a 708-wide MLP; on the nine-class task that pair is 2,454,496 against 2,461,017. On EfficientNet-B0 LC25000 the match is a 620-wide 1.57M MLP, and the spline-only control without the linear base weight (2,180,800 parameters) is matched to a 652-wide 2.19M MLP.
+The 20 seeds are fixed in `DEFAULT_SEEDS`: 42, 123, 2024, 7, 99, then 100 to 1500 in steps of 100. Every head in a table is trained on the same list in the same order, which is what makes the paired tests valid. The shorter runs — the support-set sweeps, the learning curve, the error analysis, Table S13 and the four-partition check — take a prefix of the same list, between 3 and 10 seeds.
+
+The parameter-matched widths are fixed per task, so that a KAN head is never compared against a smaller or a larger MLP. On the five-class LC25000 task the Chebyshev head (1,635,941 parameters) is matched to a 528-wide MLP (1,643,141); on the nine-class task the same pair is 1,636,713 against 1,645,257, the difference coming from the wider output layer. The B-spline head carries 2,453,344 parameters and is matched to a 708-wide MLP; on the nine-class task that pair is 2,454,496 against 2,461,017. On EfficientNet-B0 LC25000 the Chebyshev head (1,046,117) is matched to a 468-wide MLP (1,040,837) and the B-spline head (1,568,608) to a 620-wide MLP (1,567,365), and the spline-only control without the linear base weight (2,180,800) is matched to a 652-wide MLP (2,190,725).
 
 ### Manuscript item → script → result file
 
@@ -179,7 +182,7 @@ The parameter-matched widths are fixed per task, so that a KAN head is never com
 
 `<src>` ranges over `resnet50`, `b0` (= EfficientNet-B0), `phikon`, `phikon2`, `dinov2l`, `uni`, `uni2h`, `virchow2`. The CRC and MHIST files spell EfficientNet-B0 as `b0`, the LC files spell it `efficientnet_b0`, and the CRC ResNet50 cache is `crc9_resnet50_feats.npz`.
 
-Table and figure numbers in this README are the numbers used in the manuscript: Tables 1–7 in the main text and Tables S1–S13 in the supplement. `docs/RESULTS.md` lists the same mapping with one line per deposited file.
+Table and figure numbers in this README are those of the manuscript: Tables 1–7 in the main text and Tables S1–S13 in the supplement. `docs/RESULTS.md` gives the same mapping, one row per deposited file.
 
 ## Usage instructions
 
@@ -350,7 +353,7 @@ If you use this code, these splits or these result files, please cite the manusc
 
 ```bibtex
 @article{kanheads2026,
-  title   = {Do Kolmogorov-Arnold Network Classification Heads Outperform Parameter-Matched Multilayer Perceptrons in Histopathology? A Controlled Audit},
+  title   = {Do Kolmogorov–Arnold Network Classification Heads Outperform Parameter-Matched Multilayer Perceptrons in Histopathology? A Controlled Audit},
   author  = {He, Shuyou and Zhang, Dongqing and Jia, Ning and Wen, Shuang},
   journal = {PeerJ Computer Science},
   year    = {2026}
@@ -373,11 +376,11 @@ The pretrained feature extractors are cited in the manuscript; the checkpoints u
 
 ## License and contribution guidelines
 
-**Licence.** Code (`code/`, scripts under `code/figures/`) is released under the MIT Licence, see `LICENSE`. The split lists (`lists/`), the result JSON files in `code/`, the near-duplicate table in `data/`, `md5_lc25000.csv` and the exported figures under `figures/` are released under Creative Commons Attribution 4.0 (CC BY 4.0). The four image corpora keep the licences of their providers and are **not** included in this repository; do not redistribute images obtained from those providers under this repository's licence.
+**Licence.** All code, including the figure scripts under `code/figures/`, is released under the MIT Licence, see `LICENSE`. The split lists (`lists/`), the result JSON files in `code/`, the near-duplicate table in `data/`, `md5_lc25000.csv` and the exported figures under `figures/` are released under Creative Commons Attribution 4.0 (CC BY 4.0). The four image corpora keep the licences of their providers and are **not** included in this repository; do not redistribute images obtained from those providers under this repository's licence.
 
 **Contribution guidelines.**
 
-* **Reporting a problem.** If a number in the manuscript cannot be reproduced from this deposit, or a script fails on the shipped inputs, open an issue on GitHub (`https://github.com/heshuyou/kan-vs-mlp-histopathology/issues`) stating the manuscript item, the command run and the observed versus expected output. Reproducibility problems are treated as bugs and corrected in a new release, recorded in *Version history*.
+* **Reporting a problem.** If a number in the manuscript cannot be reproduced from this deposit, or a script fails on the shipped inputs, open an issue on GitHub (`https://github.com/heshuyou/kan-vs-mlp-histopathology/issues`) stating the manuscript item, the command run and the observed versus expected output. Reproducibility problems are treated as bugs, corrected in a new release, and recorded in *Version history*.
 * **Pull requests.** Fixes to the analysis scripts, to documentation, or additional reproducibility checks are welcome. Please keep a pull request to a single concern, do not reformat unrelated code, and state in the description which manuscript item the change affects. A change that alters a reported number is accepted only together with the corresponding manuscript correction.
 * **Scope.** The repository is an archive of the results in the paper. New experiments, new heads or new datasets are out of scope for pull requests; they can be discussed in an issue first.
 * **Contact.** For questions about the manuscript or about reuse of the result files, contact the corresponding author (S. He) through the GitHub issue tracker or the address given in the published article.
@@ -386,7 +389,7 @@ The pretrained feature extractors are cited in the manuscript; the checkpoints u
 
 | Version | Date | Change |
 |---|---|---|
-| v1.1.3 | 18 Dec 2026 | README reorganised around the nine sections a reader or a reviewer needs — description, datasets, code, usage, requirements, methodology, citations, licence, version history — with a check table that gives the command and the expected result for every reproducibility claim; `rev_mhist_b0_scale_summary.py` writes its JSON with `\n` line endings, so a re-run reproduces the deposited file on any platform; the `build_group_split_final.py` output location and the figure exports are documented; no numerical result changed |
-| v1.1.2 | 9 Dec 2026 | two B-spline input-mapping controls of Section 4.11 deposited with the script that runs them (`--squash`, `--grid-range` with `--no-auto-wide-bs`); the near-duplicate pair table that the grouped split of Section 5.5 reads is now part of the deposit; `rev_resummarize.py` adds an explicit matched reference to every per-head summary block; width-search parameter count corrected to `2H² + (d_in + n_cls + 3)H + n_cls` |
+| v1.1.3 | 18 Dec 2026 | README reorganised around the sections a reader needs — description, datasets, code, usage, requirements, methodology, citations, licence, version history — with a check table that gives the command and the expected result for every reproducibility claim; `rev_mhist_b0_scale_summary.py` writes its JSON with `\n` line endings, so a re-run reproduces the deposited file on any platform; the `build_group_split_final.py` output location and the figure exports are documented; no numerical result changed |
+| v1.1.2 | 9 Dec 2026 | two B-spline input-mapping controls of Section 4.11 deposited with the script that runs them (`--squash`, `--grid-range` with `--no-auto-wide-bs`); the near-duplicate pair table that the grouped split of Section 5.5 reads is now part of the deposit; `rev_resummarize.py` adds an explicit matched reference to every per-head summary block of the file it is run on; width-search parameter count corrected to `2H² + (d_in + n_cls + 3)H + n_cls` |
 | v1.1.1 | 2026 | every source comment, docstring, console message and stored result note translated to English; no numerical result changed |
 | v1.1.0 | 28 Nov 2026 | first release of the revised manuscript: 16 tables, 5 figures, grouped split, BreaKHis experiments |
