@@ -2,7 +2,7 @@
 
 Code, split lists and result files for the manuscript *Do Kolmogorov–Arnold Network Classification Heads Outperform Parameter-Matched Multilayer Perceptrons in Histopathology? A Controlled Audit* (PeerJ Computer Science).
 
-Release **v1.1.2** (9 Dec 2026) | code MIT, lists and result files CC BY 4.0
+Release **v1.1.3** (18 Dec 2026) | code MIT, lists and result files CC BY 4.0
 
 Contents:
 
@@ -386,6 +386,7 @@ The pretrained feature extractors are cited in the manuscript; the checkpoints u
 
 | Version | Date | Change |
 |---|---|---|
+| v1.1.3 | 18 Dec 2026 | README reorganised around the nine sections a reader or a reviewer needs — description, datasets, code, usage, requirements, methodology, citations, licence, version history — with a check table that gives the command and the expected result for every reproducibility claim; `rev_mhist_b0_scale_summary.py` writes its JSON with `\n` line endings, so a re-run reproduces the deposited file on any platform; the `build_group_split_final.py` output location and the figure exports are documented; no numerical result changed |
 | v1.1.2 | 9 Dec 2026 | two B-spline input-mapping controls of Section 4.11 deposited with the script that runs them (`--squash`, `--grid-range` with `--no-auto-wide-bs`); the near-duplicate pair table that the grouped split of Section 5.5 reads is now part of the deposit; `rev_resummarize.py` adds an explicit matched reference to every per-head summary block; width-search parameter count corrected to `2H² + (d_in + n_cls + 3)H + n_cls` |
 | v1.1.1 | 2026 | every source comment, docstring, console message and stored result note translated to English; no numerical result changed |
 | v1.1.0 | 28 Nov 2026 | first release of the revised manuscript: 16 tables, 5 figures, grouped split, BreaKHis experiments |
