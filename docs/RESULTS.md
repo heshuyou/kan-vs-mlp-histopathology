@@ -51,9 +51,8 @@ Split sizes and matched widths, as recorded in those `meta` blocks:
 | Table S12 | `rev_mhist_b0_s{1,2,4}_n20.json`, `rev_mhist_b0_scale_summary.json` | `rerun_protocol_fm.py --scale {1,2,4}` on `mhist_feats_b0.npz`, then `rev_mhist_b0_scale_summary.py` | rescaling on the second compressed source; seed sd 5.75 / 3.44 / 1.98 pp at s = 1 / 2 / 4 |
 | Table S13 | `rev_bs_squash_<cell>.json`, `rev_bs_grid_<cell>.json`, `rev_bs_support_summary.json` | `rerun_protocol_fm.py --squash`, and `rerun_protocol_fm.py --grid-range <lo> <hi> --no-auto-wide-bs` (10 seeds each), then `rev_bs_support_summary.py` | `<cell>` ∈ {`lc_r50`, `crc9_dino`, `mhist_r50`, `mhist_ph`}. The grid rows only retrain the spline head, so the matched MLP is the main-run `wide_bs`, paired against `res.wide_bs.acc[:10]` by `rev_bs_support_summary.py` |
 
-Table numbers follow the current manuscript: Tables 1–7 sit in the main text, Tables S1–S13 in
-the supplement. Earlier drafts carried one sequence of sixteen tables, so older text that
-quotes "Table 12" means Table 7 here, "Table 3" means Table S9, and so on.
+Table numbers follow the manuscript: Tables 1–7 sit in the main text, Tables S1–S13 in the
+supplement.
 
 ## Figures
 
@@ -65,9 +64,7 @@ quotes "Table 12" means Table 7 here, "Table 3" means Table S9, and so on.
 | Fig. S1 margin vs spread (`make_fig2.py`) | `figures/fig2_mean_stability.pdf` (+ `.csv`) | same set as Fig. 1 |
 | Fig. S2 error structure (`make_fig5.py`) | `figures/fig5_confusion.pdf` (+ `.csv`) | `threeway_error_result.json` (3 seeds) |
 
-The script and file numbers are the historical ones; figure numbers in the manuscript moved
-when two panels went to the supplement, so `make_fig3_*` produces Fig. 2, `make_fig4_*`
-produces Fig. 3, `make_fig2_*` produces Fig. S1 and `make_fig5_*` produces Fig. S2.
+The script and file names keep the order in which the panels were made, so `make_fig3_*` produces Fig. 2, `make_fig4_*` produces Fig. 3, `make_fig2_*` produces Fig. S1 and `make_fig5_*` produces Fig. S2.
 
 The CSV next to each figure is the exact number set the panel plots, one row per
 marker, with the paired test already applied — that is the audit trail between a
